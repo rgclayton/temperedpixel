@@ -132,13 +132,13 @@ the data — but clearly past "just write the code you're assigned."
 
 Projects: Milo, Adobe.com Site Redesign, Forge, Otto, Dexter/AEM, Technical Communication, AI-Assisted Tooling — all written through this lens (see `src/content/projects/*.md`). Resume-aligned wording and claim boundaries: OneDrive KB `AI testing/temperedpixel-context/resume-positioning-handoff.md`.
 
-## Studio nav — intentionally hidden
+## Studio
 
-The "Studio" link in `src/components/Nav.astro` is deliberately hidden via a `hidden: true` flag on its entry in the `links` array, filtered out before render. The `/studio` page itself still exists and still builds/is reachable by direct URL — only the nav link is suppressed.
+The "Studio" link in `src/components/Nav.astro` is live again (re-enabled 2026-11-28 alongside the first experiment, the visual diff slider). It's marked active on `/studio` and its sub-pages.
 
-Why: Ryan said the Studio page (photography gallery, experiments, talks) isn't ready yet.
+The Photography section on `/studio` is hidden (`showPhotography = false` in `studio.astro`) until a new WebGL gallery is ready. Don't re-enable it without checking with Ryan.
 
-To bring it back: delete the `hidden: true` line (and the comment above it) in `Nav.astro` — no other changes needed. Don't re-enable without checking with Ryan first, since "not ready" may still be true.
+Experiments in `src/content/experiments/` link either to an internal page (`page: /studio/...`, same tab) or to an external `url` (new tab).
 
 ## Custom domain / DNS (temperedpixel.com)
 

@@ -1,0 +1,215 @@
+---
+interface Props {
+  before: string;
+  after: string;
+  diff?: string;
+  width: number;
+  height: number;
+  alt: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+}
+
+const {
+  before, after, diff, width, height, alt,
+  beforeLabel = 'Before', afterLabel = 'After',
+} = Astro.props;
+---
+
+<figure
+  class="diff-slider"
+  data-diff-slider
+  data-mode="compare"
+  data-before-label={beforeLabel}
+  data-after-label={afterLabel}
+>
+  {diff && (
+    <div class="ds-controls" role="group" aria-label="View mode">
+      <button type="button" class="ds-btn" data-mode-btn="compare" aria-pressed="true">Compare</button>
+      <button type="button" class="ds-btn" data-mode-btn="diff" aria-pressed="false">Diff</button>
+    </div>
+  )}
+
+  <div class="ds-stage" style={`aspect-ratio: ${width} / ${height}`}>
+    <img class="ds-img ds-after" src={after} alt={`${afterLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
+    <img class="ds-img ds-before" src={before} alt={`${beforeLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
+    {diff && (
+      <img class="ds-img ds-diff" src={diff} alt="Pixel diff: changed pixels highlighted in red" width={width} height={height} loading="lazy" decoding="async" />
+    )}
+    <span class="ds-label ds-label-before" aria-hidden="true">{beforeLabel}</span>
+    <span class="ds-label ds-label-after" aria-hidden="true">{afterLabel}</span>
+    <!-- Native range keeps keyboard and screen-reader support; it sits invisibly over the images. -->
+    <input
+      class="ds-range"
+      type="range"
+      min="0"
+      max="100"
+      value="50"
+      aria-label={`Reveal ${beforeLabel} versus ${afterLabel}`}
+    />
+    <div class="ds-handle" aria-hidden="true"></div>
+  </div>
+
+  {Astro.slots.has('default') && <figcaption class="ds-caption"><slot /></figcaption>}
+</figure>
+
+<script>
+  function initDiffSliders() {
+    document.querySelectorAll<HTMLElement>('[data-diff-slider]').forEach((fig) => {
+      if (fig.dataset.ready) return;
+      fig.dataset.ready = 'true';
+
+      const stage = fig.querySelector<HTMLElement>('.ds-stage')!;
+      const range = fig.querySelector<HTMLInputElement>('.ds-range')!;
+      const { beforeLabel, afterLabel } = fig.dataset;
+
+      const update = () => {
+        stage.style.setProperty('--pos', `${range.value}%`);
+        range.setAttribute('aria-valuetext', `${range.value}% ${beforeLabel}, ${100 - Number(range.value)}% ${afterLabel}`);
+      };
+      range.addEventListener('input', update);
+      update();
+
+      const buttons = fig.querySelectorAll<HTMLButtonElement>('[data-mode-btn]');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          fig.dataset.mode = btn.dataset.modeBtn;
+          buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          range.disabled = fig.dataset.mode === 'diff';
+        });
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initDiffSliders);
+</script>
+
+<style>
+  .diff-slider {
+    margin: 0;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  .ds-controls {
+    display: flex; gap: 8px;
+  }
+
+  .ds-btn {
+    font-family: var(--font-mono);
+    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--text-dim);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+
+  .ds-btn:hover { color: var(--text); }
+
+  .ds-btn[aria-pressed='true'] {
+    color: var(--accent);
+    border-color: var(--border-accent);
+    background: var(--accent-glow);
+  }
+
+  .ds-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .ds-stage {
+    --pos: 50%;
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .ds-img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .ds-before {
+    clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+  }
+
+  .ds-diff {
+    opacity: 0;
+  }
+
+  .ds-label {
+    position: absolute; top: 10px;
+    font-family: var(--font-mono);
+    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: #fff;
+    background: rgba(17, 17, 20, 0.72);
+    padding: 4px 8px;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  .ds-label-before { left: 10px; }
+  .ds-label-after { right: 10px; }
+
+  .ds-range {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    z-index: 2;
+  }
+
+  .ds-handle {
+    position: absolute; top: 0; bottom: 0;
+    left: var(--pos);
+    width: 2px;
+    transform: translateX(-1px);
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .ds-handle::after {
+    content: '‹ ›';
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 32px; height: 32px;
+    display: grid; place-items: center;
+    font-family: var(--font-mono);
+    font-size: 12px; line-height: 1;
+    color: #fff;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  .ds-range:focus-visible + .ds-handle::after {
+    outline: 2px solid var(--text);
+    outline-offset: 3px;
+  }
+
+  /* Diff mode: show the diff image alone and retire the slider. */
+  [data-mode='diff'] .ds-diff { opacity: 1; }
+  [data-mode='diff'] .ds-handle,
+  [data-mode='diff'] .ds-label,
+  [data-mode='diff'] .ds-range { display: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ds-diff { transition: opacity 0.2s ease; }
+  }
+
+  .ds-caption {
+    font-family: var(--font-body);
+    font-size: 12px; font-weight: 300;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+</style>

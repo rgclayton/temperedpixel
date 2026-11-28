@@ -16,11 +16,14 @@ const talks = allExperiments
   .sort((a, b) => b.data.date.localeCompare(a.data.date));
 
 const hasPhotos = photosData.length > 0;
+// Photography isn't ready yet; flip to true to show the gallery again.
+const showPhotography = false;
 ---
 
-<Base title="Studio" description="Photography, experiments, and talks.">
+<Base title="Studio" description={showPhotography ? 'Photography, experiments, and talks.' : 'Experiments, talks, and demos.'}>
   <div class="studio">
 
+    {showPhotography && (
     <section class="section" aria-label="Photography">
       <h1 class="section-heading">Photography</h1>
       {hasPhotos ? (
@@ -32,18 +35,23 @@ const hasPhotos = photosData.length > 0;
         <p class="empty-state">Photos coming soon.</p>
       )}
     </section>
+    )}
 
     <section class="section" aria-label="Experiments">
-      <h2 class="section-heading">Experiments</h2>
+      {showPhotography
+        ? <h2 class="section-heading">Experiments</h2>
+        : <h1 class="section-heading">Experiments</h1>}
       {experiments.length > 0 ? (
         <ol class="item-list" role="list">
           {experiments.map(e => (
             <li class="item">
               <div class="item-main">
                 <span class="item-title">
-                  {e.data.url
-                    ? <a href={e.data.url} target="_blank" rel="noopener noreferrer">{e.data.title} →</a>
-                    : e.data.title
+                  {e.data.page
+                    ? <a href={e.data.page}>{e.data.title} →</a>
+                    : e.data.url
+                      ? <a href={e.data.url} target="_blank" rel="noopener noreferrer">{e.data.title} →</a>
+                      : e.data.title
                   }
                 </span>
                 <span class="item-desc">{e.data.description}</span>

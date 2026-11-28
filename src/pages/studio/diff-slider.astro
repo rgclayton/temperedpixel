@@ -1,0 +1,183 @@
+---
+import Base from '../../layouts/Base.astro';
+import DiffSlider from '../../components/DiffSlider.astro';
+
+const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 'Astro'];
+---
+
+<Base
+  title="Visual diff slider"
+  description="An accessible before/after slider for reviewing visual regressions, built for the output of a screenshot-diffing tool."
+>
+  <article class="detail">
+    <a href="/studio" class="back">← Studio</a>
+
+    <header>
+      <p class="detail-type">Experiment</p>
+      <h1 class="detail-title">Visual diff slider</h1>
+      <p class="meta-item">2026 · Prototype</p>
+      <ul class="detail-tags" role="list">
+        {tags.map((t) => <li class="tag">{t}</li>)}
+      </ul>
+    </header>
+
+    <div class="prose">
+      <p>
+        Most visual regressions aren't dramatic. A spacing token shifts, a heading grows a couple of
+        pixels, a link picks up the wrong color, and the change rides through code review because
+        nobody opened that page at that width. I've been building a small visual-regression tool for
+        the C2 blocks I work on in Milo: it screenshots each example page on stage and on a branch,
+        compares them pixel by pixel, and reports what moved. This is the viewer I wanted for its output.
+      </p>
+    </div>
+
+    <div class="demo">
+      <DiffSlider
+        before="/studio/diff-slider/before.webp"
+        after="/studio/diff-slider/after.webp"
+        diff="/studio/diff-slider/diff.webp"
+        width={800}
+        height={286}
+        alt="Base Card block showing the bottom of the card image, a 'Create a story' heading, body copy and a 'Browse authoring guides' link."
+        beforeLabel="Stage"
+        afterLabel="Branch"
+      >
+        Drag the handle, or focus it and use the arrow keys. Switch to Diff to see exactly which pixels changed.
+      </DiffSlider>
+    </div>
+
+    <div class="prose">
+      <h2>What changed</h2>
+      <p>
+        This is a staged regression on the public Base Card example page: 16px more padding above the
+        text, a slightly larger heading, and a blue link where black was intended. The tool flagged
+        <strong>3,067 changed pixels</strong> and a <strong>24px height change</strong>. Any one of
+        those on its own is easy to miss by eye. Slide across the text and none of them are.
+      </p>
+
+      <h2>Reading the diff</h2>
+      <ul class="legend" role="list">
+        <li><span class="swatch" style="background:#ff0000"></span><span><strong>Red</strong>: changed pixels that count toward the result.</span></li>
+        <li><span class="swatch" style="background:#ffff00"></span><span><strong>Yellow</strong>: anti-aliased edges, ignored by pixelmatch.</span></li>
+        <li><span class="swatch" style="background:#ffc878"></span><span><strong>Orange</strong>: sub-pixel resampling noise, ignored by my own filter (none in this example).</span></li>
+        <li><span class="swatch" style="background:#ff00ff"></span><span><strong>Magenta</strong>: masked regions such as video, painted identically in both shots.</span></li>
+        <li><span class="swatch" style="background:#e6e6e6"></span><span><strong>Faded</strong>: unchanged.</span></li>
+      </ul>
+
+      <h2>How it works</h2>
+      <p>
+        Playwright loads each page in a fresh browser context, then stabilizes it before capturing:
+        animations frozen, lazy images forced to load and decode, videos paused and masked, and a wait
+        for the DOM to go quiet. Getting stage compared against itself to report zero changes took far
+        more work than the diffing did. pixelmatch compares the two screenshots, and a small
+        shift-tolerant filter drops edge noise from images landing on fractional pixel positions while
+        still catching a thin line that disappears.
+      </p>
+      <p>
+        The slider itself is a native range input layered invisibly over two stacked images, with
+        <code>clip-path</code> revealing the before shot. That keeps keyboard, touch and screen-reader
+        support for free, with no library and a few lines of script. The simplest control that already
+        does the job usually wins.
+      </p>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .detail {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 120px 48px 80px;
+  }
+
+  .back {
+    font-family: var(--font-mono);
+    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--text-dim);
+    text-decoration: none;
+    display: inline-block;
+    margin-bottom: 48px;
+    transition: color 0.2s;
+  }
+
+  .back:hover { color: var(--accent); }
+
+  .detail-type {
+    font-family: var(--font-mono);
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+
+  .detail-title {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 6vw, 64px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  .meta-item {
+    font-family: var(--font-mono);
+    font-size: 10px; letter-spacing: 1px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  .detail-tags {
+    display: flex; flex-wrap: wrap; gap: 4px;
+    list-style: none; margin-bottom: 48px;
+  }
+
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 8px; letter-spacing: 1px; text-transform: uppercase;
+    padding: 3px 7px; border-radius: 2px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+
+  .prose {
+    font-family: var(--font-longform);
+    font-size: 17px; font-weight: 400; line-height: 1.8;
+    color: var(--text-muted);
+  }
+
+  .prose h2 {
+    font-family: var(--font-display);
+    font-size: 22px; font-weight: 900;
+    color: var(--text);
+    margin: 48px 0 16px;
+  }
+
+  .prose p { margin-bottom: 20px; }
+  .prose strong { color: var(--text); font-weight: 600; }
+
+  .prose code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+
+  .demo { margin: 40px 0 8px; }
+
+  .legend {
+    list-style: none;
+    display: flex; flex-direction: column; gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .legend li { display: flex; align-items: baseline; gap: 10px; }
+
+  .swatch {
+    flex: none;
+    width: 12px; height: 12px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+    transform: translateY(1px);
+  }
+
+  @media (max-width: 640px) {
+    .detail { padding: 100px 20px 60px; }
+  }
+</style>
