@@ -13,11 +13,13 @@
   /* Text */
   --text:            #ffffff;
   --text-muted:      rgba(255, 255, 255, 0.75);
-  --text-dim:        #555555;
+  --text-dim:        #9a9aa3; /* 6.8:1 on --bg, 6.1:1 on --bg-card (WCAG AA) */
+  --text-tag:        #b0b0b8; /* tags are 10px, so they get extra contrast */
   --text-placeholder: #2e2e3a;
 
   /* Accent */
   --accent:     #a259ff;
+  --accent-text: #b57bff; /* accent for text; --accent is 4.4:1 on cards */
   --accent-dim: #7b3fe4;
   --accent-glow:rgba(162, 89, 255, 0.15);
 
@@ -41,9 +43,11 @@
   --bg-card-placeholder: #f0eef5;
   --text:            #111114;
   --text-muted:      rgba(17, 17, 20, 0.75);
-  --text-dim:        #888888;
+  --text-dim:        #6b6b74;
+  --text-tag:        #55555e;
   --text-placeholder:#c0bcc8;
   --accent:     #7b3fe4;
+  --accent-text: #6a2fd0;
   --accent-dim: #5e20c0;
   --accent-glow:rgba(123, 63, 228, 0.1);
   --border:             #e8e6f0;
@@ -57,13 +61,14 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 
 body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
-  font-weight: 300;
+  /* 300 reads too thin light-on-dark */
+  font-weight: 350;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
@@ -71,6 +76,33 @@ body {
 img, video { display: block; max-width: 100%; }
 
 a { color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px; left: 12px;
+  z-index: 200;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--accent-text);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible { transform: none; outline-color: var(--text); }
+
+main:focus { outline: none; }
 
 /* ============================================================
    Base typography
@@ -107,6 +139,16 @@ code, kbd, pre {
 
 ::view-transition-new(root) {
   animation: tp-slide-in 0.25s ease both;
+}
+
+@keyframes tp-fade-in  { from { opacity: 0; } }
+@keyframes tp-fade-out { to   { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  ::view-transition-group(*) { animation: none; }
+  ::view-transition-old(*) { animation: tp-fade-out 0.15s ease both; }
+  ::view-transition-new(*) { animation: tp-fade-in 0.15s ease both; }
 }
 
 /* ============================================================

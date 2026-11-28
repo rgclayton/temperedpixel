@@ -95,20 +95,24 @@ const {
   }
 
   .ds-btn {
-    font-family: var(--font-mono);
-    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
     color: var(--text-dim);
     background: transparent;
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 6px 14px;
     cursor: pointer;
+    position: relative;
   }
+
+  /* 44px tap target around the smaller pill */
+  .ds-btn::before { content: ""; position: absolute; inset: -7px 0; }
 
   .ds-btn:hover { color: var(--text); }
 
   .ds-btn[aria-pressed='true'] {
-    color: var(--accent);
+    color: var(--accent-text);
     border-color: var(--border-accent);
     background: var(--accent-glow);
   }
@@ -142,12 +146,13 @@ const {
 
   .ds-diff {
     opacity: 0;
+    visibility: hidden;
   }
 
   .ds-label {
     position: absolute; top: 10px;
-    font-family: var(--font-mono);
-    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
     color: #fff;
     background: rgba(17, 17, 20, 0.72);
     padding: 4px 8px;
@@ -164,6 +169,7 @@ const {
     margin: 0;
     opacity: 0;
     cursor: ew-resize;
+    touch-action: pan-y;
     z-index: 2;
   }
 
@@ -181,10 +187,10 @@ const {
     content: '‹ ›';
     position: absolute; top: 50%; left: 50%;
     transform: translate(-50%, -50%);
-    width: 32px; height: 32px;
+    width: 36px; height: 36px;
     display: grid; place-items: center;
-    font-family: var(--font-mono);
-    font-size: 12px; line-height: 1;
+    font-family: var(--font-mono); font-weight: 700;
+    font-size: 15px; line-height: 1;
     color: #fff;
     background: var(--accent);
     border-radius: 50%;
@@ -197,18 +203,23 @@ const {
   }
 
   /* Diff mode: show the diff image alone and retire the slider. */
-  [data-mode='diff'] .ds-diff { opacity: 1; }
+  [data-mode='diff'] .ds-diff { opacity: 1; visibility: visible; }
+  [data-mode='diff'] .ds-before,
+  [data-mode='diff'] .ds-after { visibility: hidden; }
   [data-mode='diff'] .ds-handle,
   [data-mode='diff'] .ds-label,
   [data-mode='diff'] .ds-range { display: none; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .ds-diff { transition: opacity 0.2s ease; }
+    .ds-diff { transition: opacity 0.2s ease, visibility 0.2s; }
+    /* Hide the photos only after the diff has faded in */
+    [data-mode='diff'] .ds-before,
+    [data-mode='diff'] .ds-after { transition: visibility 0s 0.2s; }
   }
 
   .ds-caption {
     font-family: var(--font-body);
-    font-size: 12px; font-weight: 300;
+    font-size: 14px; font-weight: 400;
     color: var(--text-dim);
     line-height: 1.5;
   }

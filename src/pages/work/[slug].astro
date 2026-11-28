@@ -59,8 +59,8 @@ const next = sorted[(idx + 1) % sorted.length];
     )}
 
     <div class="detail-links">
-      {github && <a href={github} class="detail-link" target="_blank" rel="noopener noreferrer">GitHub →</a>}
-      {live   && <a href={live}   class="detail-link" target="_blank" rel="noopener noreferrer">Live site →</a>}
+      {github && <a href={github} class="detail-link" target="_blank" rel="noopener noreferrer">GitHub →<span class="visually-hidden"> (opens in new tab)</span></a>}
+      {live   && <a href={live}   class="detail-link" target="_blank" rel="noopener noreferrer">Live site →<span class="visually-hidden"> (opens in new tab)</span></a>}
     </div>
 
     {next && (
@@ -82,9 +82,16 @@ const next = sorted[(idx + 1) % sorted.length];
     const data = imgs.map(img => ({ src: img.src, location: img.alt || '', year: '' }));
 
     imgs.forEach((img, i) => {
+      if (img.dataset.ready) return;
+      img.dataset.ready = 'true';
+      const open = () => (window as any).__lightboxOpen?.(i, data, img);
       img.style.cursor = 'zoom-in';
-      img.addEventListener('click', () => {
-        (window as any).__lightboxOpen?.(i, data, img);
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', `Enlarge image${img.alt ? `: ${img.alt}` : ''}`);
+      img.addEventListener('click', open);
+      img.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
       });
     });
   });
@@ -98,8 +105,8 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .back {
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px;
     letter-spacing: 2px;
     text-transform: uppercase;
     color: var(--text-dim);
@@ -109,14 +116,14 @@ const next = sorted[(idx + 1) % sorted.length];
     transition: color 0.2s;
   }
 
-  .back:hover { color: var(--accent); }
+  .back:hover { color: var(--accent-text); }
 
   .detail-type {
-    font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 2px;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px;
+    letter-spacing: 0.2em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--accent-text);
     margin-bottom: 10px;
   }
 
@@ -136,8 +143,8 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .meta-item {
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px;
     letter-spacing: 1px;
     color: var(--text-dim);
   }
@@ -148,11 +155,11 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .tag {
-    font-family: var(--font-mono);
-    font-size: 8px; letter-spacing: 1px; text-transform: uppercase;
-    padding: 3px 7px; border-radius: 2px;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 3px 6px; border-radius: 2px;
     background: var(--bg-card); border: 1px solid var(--border);
-    color: var(--text-dim);
+    color: var(--text-tag);
   }
 
   .prose {
@@ -176,12 +183,15 @@ const next = sorted[(idx + 1) % sorted.length];
   .prose :global(strong) { color: var(--text); font-weight: 600; }
 
   .prose :global(a) {
-    color: var(--accent);
-    text-decoration: none;
-    transition: color 0.2s;
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: color 0.2s, text-decoration-color 0.2s;
   }
 
-  .prose :global(a:hover) { color: var(--text); }
+  .prose :global(a:hover) { color: var(--text); text-decoration-color: currentColor; }
 
   .prose :global(ul) { margin-bottom: 20px; padding-left: 20px; }
   .prose :global(li) { margin-bottom: 8px; }
@@ -214,10 +224,11 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .detail-link {
-    font-family: var(--font-mono);
-    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
-    color: var(--accent); text-decoration: none;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent-text); text-decoration: none;
     transition: color 0.2s;
+    display: inline-block; padding-block: 12px; margin-block: -12px;
   }
 
   .detail-link:hover { color: var(--text); }
@@ -229,8 +240,8 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .next-label {
-    font-family: var(--font-mono);
-    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
     color: var(--text-dim);
   }
 
@@ -241,7 +252,7 @@ const next = sorted[(idx + 1) % sorted.length];
     transition: color 0.2s;
   }
 
-  .next-link:hover { color: var(--accent); }
+  .next-link:hover { color: var(--accent-text); }
 
   @media (max-width: 640px) {
     .detail { padding: 100px 20px 60px; }

@@ -71,7 +71,8 @@ const {
     background: var(--bg-card-hover);
   }
 
-  .card:not(.placeholder):hover .arrow {
+  .card:not(.placeholder):hover .arrow,
+  .card:not(.placeholder):focus-visible .arrow {
     opacity: 1;
     transform: translate(0, 0);
   }
@@ -102,10 +103,12 @@ const {
     z-index: 0;
     background-size: cover;
     background-position: left;
-    transition: transform 0.5s ease;
   }
 
-  .card:hover .card-bg { transform: scale(1.14); }
+  @media (prefers-reduced-motion: no-preference) {
+    .card-bg { transition: transform 0.5s ease; }
+    .card:hover .card-bg { transform: scale(1.14); }
+  }
 
   /* Scrim for legibility over an arbitrary photo. Hardcoded, not theme
      tokens — same as Hero.astro's scrim, since this must work regardless
@@ -117,7 +120,7 @@ const {
     background: rgba(17, 17, 20, 0.72);
   }
 
-  .card.has-image .card-type  { color: #a259ff; }
+  .card.has-image .card-type  { color: #b57bff; }
   .card.has-image .card-title { color: #ffffff; }
   .card.has-image .card-desc  { color: rgba(255, 255, 255, 0.85); }
 
@@ -131,11 +134,11 @@ const {
 
   .card-type {
     font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 400;
-    letter-spacing: 1.5px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--accent-text);
     margin-bottom: 8px;
   }
 
@@ -143,22 +146,24 @@ const {
 
   .card-title {
     font-family: var(--font-display);
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 800;
     color: var(--text);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     margin-bottom: 8px;
   }
 
-  .featured .card-title { font-size: 24px; }
+  .featured .card-title { font-size: 30px; font-weight: 900; }
   .placeholder .card-title { color: var(--text-placeholder); }
 
   .card-desc {
     font-family: var(--font-body);
     font-size: 15px;
-    font-weight: 300;
+    font-weight: 350;
     color: var(--text-muted);
-    line-height: 1.65;
+    line-height: 1.6;
+    max-width: 60ch;
   }
 
   .placeholder .card-desc { color: var(--border-placeholder); }
@@ -172,15 +177,15 @@ const {
   }
 
   .tag {
-    font-family: var(--font-mono);
-    font-size: 8px;
-    letter-spacing: 1px;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 10px;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    padding: 3px 7px;
+    padding: 3px 6px;
     border-radius: 2px;
     background: var(--bg);
     border: 1px solid var(--border);
-    color: var(--text-dim);
+    color: var(--text-tag);
   }
 
   .arrow {
@@ -192,7 +197,7 @@ const {
     border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     font-size: 12px;
-    color: var(--accent);
+    color: var(--accent-text);
     opacity: 0;
     transform: translate(4px, 4px);
     transition: opacity 0.2s, transform 0.2s;

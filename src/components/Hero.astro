@@ -46,13 +46,14 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
   </div>
 
   {hasPhotos && photos.length > 1 && (
-    <div class="dots" aria-hidden="true">
-      {photos.map((_, i) => (
+    <div class="dots" role="group" aria-label="Background photo">
+      {photos.map((photo, i) => (
         <button
           type="button"
           class="dot"
           data-target={i}
-          aria-label={`Photo ${i + 1}`}
+          aria-label={photo.alt || `Photo ${i + 1}`}
+          aria-pressed="false"
         />
       ))}
     </div>
@@ -71,10 +72,11 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
 
       function goTo(index: number) {
         slides.forEach(s => s.classList.remove('active'));
-        dots.forEach(d => d.classList.remove('active'));
+        dots.forEach(d => { d.classList.remove('active'); d.setAttribute('aria-pressed', 'false'); });
         current = index;
         slides[current].classList.add('active');
         dots[current]?.classList.add('active');
+        dots[current]?.setAttribute('aria-pressed', 'true');
       }
 
       goTo(current);
@@ -110,7 +112,10 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     background-size: cover;
     background-position: center;
     opacity: 0;
-    transition: opacity 0.9s ease;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .photo-slide { transition: opacity 0.9s ease; }
   }
 
   .photo-slide.active { opacity: 1; }
@@ -140,11 +145,11 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
   }
 
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 3px;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px;
+    letter-spacing: 0.24em;
     text-transform: uppercase;
-    color: #a259ff;
+    color: #b57bff;
     margin-bottom: 14px;
   }
 
@@ -164,7 +169,7 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
   .bio {
     font-family: var(--font-body);
     font-size: 16px;
-    font-weight: 300;
+    font-weight: 350;
     color: rgba(255, 255, 255, 0.85);
     max-width: 460px;
     line-height: 1.75;
@@ -198,7 +203,7 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.45);
     transition: background 0.25s, transform 0.25s;
     display: block;
   }

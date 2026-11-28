@@ -132,7 +132,7 @@
     transition: border-color 0.2s, color 0.2s;
   }
 
-  .lb-close:hover { border-color: var(--accent); color: var(--accent); }
+  .lb-close:hover { border-color: var(--accent-text); color: var(--accent-text); }
 
   .lb-photo-wrap {
     max-width: 90vw; max-height: 70vh;
@@ -159,8 +159,8 @@
   }
 
   .lb-year {
-    font-family: var(--font-mono);
-    font-size: 10px; color: var(--accent); letter-spacing: 1px;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; color: var(--accent-text); letter-spacing: 1px;
   }
 
   .lb-nav { display: flex; align-items: center; gap: 12px; }
@@ -169,19 +169,19 @@
     width: 44px; height: 44px;
     border: 1px solid var(--border-accent);
     border-radius: 50%; background: transparent;
-    color: var(--accent); font-size: 15px; cursor: pointer;
+    color: var(--accent-text); font-size: 15px; cursor: pointer;
     display: grid; place-items: center;
     transition: border-color 0.2s, background 0.2s;
   }
 
   .lb-arrow:hover {
-    border-color: var(--accent);
+    border-color: var(--accent-text);
     background: var(--accent-glow);
   }
 
   .lb-counter {
-    font-family: var(--font-mono);
-    font-size: 10px; color: var(--text-dim); letter-spacing: 2px;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; color: var(--text-dim); letter-spacing: 2px;
     min-width: 48px; text-align: center;
   }
 

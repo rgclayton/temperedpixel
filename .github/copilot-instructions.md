@@ -132,6 +132,15 @@ the data — but clearly past "just write the code you're assigned."
 
 Projects: Milo, Adobe.com Site Redesign, Forge, Otto, Dexter/AEM, Technical Communication, AI-Assisted Tooling — all written through this lens (see `src/content/projects/*.md`). Resume-aligned wording and claim boundaries: OneDrive KB `AI testing/temperedpixel-context/resume-positioning-handoff.md`.
 
+## Accessibility baseline (audited 2026-11-28)
+
+- Text must meet WCAG AA: 4.5:1 (3:1 for ≥24px or ≥18.66px bold). `--text-dim` is #9a9aa3 for this reason; don't darken it.
+- Use `--accent-text` (not `--accent`) for purple **text**; `--accent` is 4.4:1 on cards. `--accent` stays for borders, glows and large display text.
+- Minimum font size is 12px everywhere, mobile included, **except tags** (`.tag`, 9px, weight 500, per Ryan's design call; a larger size unbalanced the cards). Mono labels use `font-weight: 400` (body is 300, which is too thin for small mono).
+- Balance accessibility fixes against the visual design; review changes critically for hierarchy and balance, not just audit scores.
+- Links inside prose are underlined, not color-only.
+- The global `:focus-visible` ring is in `global.css`; don't remove outlines without replacing them.
+
 ## Studio
 
 The "Studio" link in `src/components/Nav.astro` is live again (re-enabled 2026-11-28 alongside the first experiment, the visual diff slider). It's marked active on `/studio` and its sub-pages.

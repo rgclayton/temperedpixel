@@ -12,7 +12,7 @@ const links = [
 ];
 
 function isActive(href: string, current: string): boolean {
-  if (href === '/#work') return current === '/';
+  if (href === '/#work') return current === '/' || current.startsWith('/work');
   return current.startsWith(href);
 }
 ---
@@ -79,7 +79,7 @@ function isActive(href: string, current: string): boolean {
     text-decoration: none;
   }
 
-  .wordmark span { color: var(--accent); }
+  .wordmark span { color: var(--accent-text); }
 
   ul {
     display: flex;
@@ -96,10 +96,12 @@ function isActive(href: string, current: string): boolean {
     color: var(--text-dim);
     text-decoration: none;
     transition: color 0.2s;
+    /* Taller tap target without changing the layout */
+    display: inline-block;
+    padding-block: 14px;
+    margin-block: -14px;
   }
-
-  .nav-link:hover { color: var(--text); }
-  .nav-link.active { color: var(--accent); }
+  .nav-link.active { color: var(--accent-text); }
 
   /* Tablet */
   @media (max-width: 1024px) {
@@ -110,6 +112,6 @@ function isActive(href: string, current: string): boolean {
   @media (max-width: 640px) {
     nav { padding: 16px 20px; }
     ul { gap: 16px; }
-    .nav-link { font-size: 9px; letter-spacing: 1.5px; }
+    .nav-link { font-size: 12px; letter-spacing: 1.5px; }
   }
 </style>
