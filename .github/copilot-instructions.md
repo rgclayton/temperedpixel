@@ -159,6 +159,7 @@ Placeholder projects (`placeholder: true`) get no card and no detail page; their
 - Coming back from a project, the origin card is scrolled into view (only if needed) in `astro:after-swap`, and card text fades in, rippling out from it.
 - No global `scroll-behavior: smooth`, and no scroll-to-hash script: Astro handles `#hash` links and back-scroll restore. Same-page anchor links scroll smoothly via `Nav.astro`.
 - Script listeners belong at module level, not inside `astro:page-load`; module scripts run once, so listeners added in page-load accumulate.
+- Videos swapped in by the router fail to load (they're parsed in an inert document). `Base.astro` calls `video.load()` on `astro:after-swap` to retry them.
 
 ## Motion and effects (Phase 3)
 
@@ -167,6 +168,8 @@ Placeholder projects (`placeholder: true`) get no card and no detail page; their
 - Cards: cursor glow (`--mx`/`--my`) on mouse devices instead of a zoom. A time-based rise (`.reveal-pending` → `.revealing`) runs when a card enters from below. A card re-arms only once it's fully off-screen below, so scrolling down replays the rise and scrolling up never does.
 - `DiffSlider` takes a `changes` prop (`label`, `note`, `box` in %, `pos`). Chips spotlight the region and glide the split. After the first sweep they glow once as a click hint. Chips are styled unlike static tags (sentence case, filled, icon) so they read as buttons.
 - Hover uses colour, light and border only. Save movement (lift, shift) for when it means something.
+- Project cards are `<article>`s. The title link (`.card-link`) is stretched over the card (`::after`, inset 0), so the whole card is clickable while screen readers get the full content. The card is `isolation: isolate`; its photo and glow layers use negative z-index. Don't add `aria-label` to the card or make it a single link again.
+- `DiffSlider` `mobileCrop` (0–1) shows only the left part of the image at ≤640px. Sweep and chip `pos` values stay in image %; `glide` converts them to stage %.
 - Every effect is skipped under `prefers-reduced-motion`.
 
 ## Studio

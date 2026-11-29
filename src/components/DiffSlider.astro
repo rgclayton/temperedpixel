@@ -11,11 +11,14 @@ interface Props {
   /** Spotlight chips. `box` is [left, top, width, height] in % of the image;
       `pos` is where the split moves to (%). */
   changes?: { label: string; note: string; box: [number, number, number, number]; pos: number }[];
+  /** On narrow screens, show only the left part of the image (0–1) so text
+      stays readable instead of shrinking the whole shot. */
+  mobileCrop?: number;
 }
 
 const {
   before, after, diff, width, height, alt,
-  beforeLabel = 'Before', afterLabel = 'After', changes = [],
+  beforeLabel = 'Before', afterLabel = 'After', changes = [], mobileCrop = 1,
 } = Astro.props;
 ---
 
@@ -33,13 +36,15 @@ const {
     </div>
   )}
 
-  <div class="ds-stage" style={`aspect-ratio: ${width} / ${height}`}>
-    <img class="ds-img ds-after" src={after} alt={`${afterLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
-    <img class="ds-img ds-before" src={before} alt={`${beforeLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
-    {diff && (
-      <img class="ds-img ds-diff" src={diff} alt="Pixel diff: changed pixels highlighted in red" width={width} height={height} loading="lazy" decoding="async" />
-    )}
-    {changes.length > 0 && <div class="ds-focus" aria-hidden="true"></div>}
+  <div class="ds-stage" style={`--ar: ${width} / ${height}; --ar-crop: ${width * mobileCrop} / ${height}; --crop-zoom: ${1 / mobileCrop}`}>
+    <div class="ds-canvas">
+      <img class="ds-img ds-after" src={after} alt={`${afterLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
+      <img class="ds-img ds-before" src={before} alt={`${beforeLabel}: ${alt}`} width={width} height={height} loading="lazy" decoding="async" />
+      {diff && (
+        <img class="ds-img ds-diff" src={diff} alt="Pixel diff: changed pixels highlighted in red" width={width} height={height} loading="lazy" decoding="async" />
+      )}
+      {changes.length > 0 && <div class="ds-focus" aria-hidden="true"></div>}
+    </div>
     <span class="ds-label ds-label-before" aria-hidden="true">{beforeLabel}</span>
     <span class="ds-label ds-label-after" aria-hidden="true">{afterLabel}</span>
     <!-- Native range keeps keyboard and screen-reader support; it sits invisibly over the images. -->
@@ -110,8 +115,12 @@ const {
 
       // Glide the split through the stops on one smooth curve (Catmull-Rom),
       // so it never stops dead at a turn. Used by the sweep and the chips.
-      const glide = (stops: number[], ms: number, done?: () => void) => {
+      // Stops are in image %; the split and handle use stage %, which differs
+      // when the image is cropped on narrow screens.
+      const toStage = (p: number) => Math.min(p * (parseFloat(getComputedStyle(stage).getPropertyValue('--zoom')) || 1), 100);
+      const glide = (imageStops: number[], ms: number, done?: () => void) => {
         stopSweep();
+        const stops = imageStops.map(toStage);
         if (reduce) { current = stops.at(-1)!; update(current); return; }
         const pts = [current, ...stops];
         const n = pts.length - 1;
@@ -216,12 +225,25 @@ const {
 
   .ds-stage {
     --pos: 50%;
+    --zoom: 1;
     position: relative;
     width: 100%;
+    aspect-ratio: var(--ar);
     overflow: hidden;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: #fff;
+  }
+
+  @media (max-width: 640px) {
+    .ds-stage { --zoom: var(--crop-zoom); aspect-ratio: var(--ar-crop); }
+  }
+
+  /* Image layer, wider than the stage when cropped. --pos is in stage %,
+     so the clip divides by --zoom to land under the handle. */
+  .ds-canvas {
+    position: absolute; top: 0; left: 0; bottom: 0;
+    width: calc(100% * var(--zoom));
   }
 
   .ds-img {
@@ -233,7 +255,7 @@ const {
   }
 
   .ds-before {
-    clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+    clip-path: inset(0 calc(100% - var(--pos) / var(--zoom)) 0 0);
   }
 
   .ds-diff {

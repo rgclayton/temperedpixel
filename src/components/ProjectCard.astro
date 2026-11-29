@@ -33,18 +33,19 @@ const {
 } = Astro.props;
 ---
 
-<a
-  href={placeholder ? undefined : `/work/${slug}`}
+<!-- The title link is stretched over the whole card, so the card stays one
+     click target while screen readers still get its full content. -->
+<article
   class:list={['card', `size-${size}`, tabletSize && `tablet-size-${tabletSize}`, { featured, placeholder, 'has-image': !!image }]}
-  aria-label={placeholder ? `${title} — coming soon` : `View ${title} project`}
   data-slug={slug}
-  tabindex={placeholder ? -1 : 0}
   style={`--desktop-order: ${desktopOrder ?? 0}; --tablet-order: ${tabletOrder ?? 0};`}
 >
   {image && <div class="card-bg" style={`background-image: url('${image}')`} />}
   <div class="card-inner">
     <p class="card-type">{[type === 'design' && 'Design', year].filter(Boolean).join(' · ')}{placeholder ? ' · Coming soon' : ''}</p>
-    <h2 class="card-title">{title}</h2>
+    <h2 class="card-title">
+      {placeholder ? title : <a href={`/work/${slug}`} class="card-link">{title}</a>}
+    </h2>
     <p class="card-desc">{summary}</p>
     {tags.length > 0 && (
       <ul class="tags" role="list">
@@ -53,7 +54,7 @@ const {
     )}
   </div>
   {!placeholder && <span class="arrow" aria-hidden="true">→</span>}
-</a>
+</article>
 
 <style>
   .card {
@@ -65,8 +66,18 @@ const {
     text-decoration: none;
     transition: border-color 0.2s, background 0.2s;
     position: relative;
+    isolation: isolate;
     overflow: hidden;
     cursor: pointer;
+  }
+
+  /* Stretched link: covers the card, above the text, below the arrow */
+  .card-link { text-decoration: none; }
+  .card-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .card-link:focus-visible { outline: none; }
+  .card:has(.card-link:focus-visible) {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 3px;
   }
 
   .card:not(.placeholder):hover {
@@ -75,7 +86,7 @@ const {
   }
 
   .card:not(.placeholder):hover .arrow,
-  .card:not(.placeholder):focus-visible .arrow {
+  .card:not(.placeholder):has(.card-link:focus-visible) .arrow {
     opacity: 1;
     transform: translate(0, 0);
   }
@@ -96,7 +107,9 @@ const {
     cursor: default;
   }
 
-  .card-inner { flex: 1; position: relative; z-index: 2; }
+  /* Static so the stretched link sizes to the card. Photo and glow layers
+     sit below it with negative z-index (the card is isolated). */
+  .card-inner { flex: 1; }
 
   /* Returning from a project: text fades in, rippling out from the card
      you came from (--reveal-i set in ProjectGrid.astro). */
@@ -119,7 +132,7 @@ const {
   .card-bg {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: -2;
     background-size: cover;
     background-position: left bottom;
   }
@@ -134,7 +147,7 @@ const {
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.3s;
-      z-index: 1;
+      z-index: -1;
     }
 
     .card:not(.placeholder)::before {
@@ -255,6 +268,7 @@ const {
     position: absolute;
     bottom: 16px; right: 16px;
     z-index: 2;
+    pointer-events: none;
     width: 28px; height: 28px;
     border: 1px solid rgba(162, 89, 255, 0.3);
     border-radius: 50%;
