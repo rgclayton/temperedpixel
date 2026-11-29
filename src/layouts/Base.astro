@@ -9,16 +9,32 @@ import '../styles/global.css';
 import loraUrl from '@fontsource-variable/lora/files/lora-latin-wght-normal.woff2?url';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
+import { getImage } from 'astro:assets';
+import ogDefault from '../assets/hero/claytonkoa-sunset2.jpg';
 
 interface Props {
+  /** Becomes "<title> — TemperedPixel" unless fullTitle is set */
   title: string;
+  fullTitle?: string;
   description?: string;
+  /** Share image (absolute path or URL); defaults to a hero photo */
+  image?: string;
   /** Keep work-in-progress pages out of search results */
   noindex?: boolean;
 }
 
-const { title, description = 'Senior Front-End Engineer.', noindex = false } = Astro.props;
+const {
+  title,
+  fullTitle,
+  description = 'Portfolio of Ryan Clayton, a senior front-end engineer building design systems, platform tooling and interactive web experiments.',
+  image,
+  noindex = false,
+} = Astro.props;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+const pageTitle = fullTitle ?? `${title} — TemperedPixel`;
+// 1200×630 is the size social cards expect
+const ogImage = image ?? (await getImage({ src: ogDefault, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 })).src;
+const ogImageURL = new URL(ogImage, Astro.site);
 ---
 
 <!doctype html>
@@ -29,7 +45,15 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonicalURL} />
-    <title>{title} — TemperedPixel</title>
+    <title>{pageTitle}</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TemperedPixel" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalURL} />
+    <meta property="og:image" content={ogImageURL} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <slot name="head" />
     <link rel="prefetch" href={loraUrl} as="font" type="font/woff2" crossorigin />
     <ClientRouter />
   </head>

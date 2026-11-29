@@ -28,7 +28,7 @@ const idx = sorted.findIndex(p => p.id === project.id);
 const next = sorted[(idx + 1) % sorted.length];
 ---
 
-<Base title={title} description={summary}>
+<Base title={title} description={summary} image={image}>
   <article class="detail">
     {image && <div class="cover-glow" style={`background-image: url('${image}'); view-transition-name: cover-${project.id}`} aria-hidden="true" />}
 

@@ -1,0 +1,17 @@
+# Search engines and AI search/assistant bots are welcome
+User-agent: *
+Allow: /
+
+# AI training crawlers: no training on this site's content or photography
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Meta-ExternalAgent
+User-agent: Bytespider
+User-agent: Amazonbot
+Disallow: /
+
+Sitemap: https://temperedpixel.com/sitemap-index.xml

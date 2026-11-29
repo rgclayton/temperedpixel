@@ -3,9 +3,20 @@ import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import ProjectGrid from '../components/ProjectGrid.astro';
 import { heroPhotos } from '../utils/hero-photos';
+
+// Tells search engines this is Ryan's portfolio and links his profiles
+const person = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: 'Ryan Clayton',
+  jobTitle: 'Senior Front-End Engineer',
+  url: 'https://temperedpixel.com/',
+  sameAs: ['https://github.com/rgclayton', 'https://www.linkedin.com/in/ryan-c-7613892'],
+};
 ---
 
-<Base title="Work">
+<Base title="Work" fullTitle="Ryan Clayton — Senior Front-End Engineer | TemperedPixel">
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(person)} />
   <Hero photos={heroPhotos} gl="forge" glIntro="sequence" textHeat="shimmer" />
   <ProjectGrid />
 </Base>
