@@ -1,0 +1,219 @@
+---
+import Base from '../../layouts/Base.astro';
+import Hero from '../../components/Hero.astro';
+import { heroPhotos } from '../../utils/hero-photos';
+
+// Unlisted prototype: compare hero WebGL effects before one goes on the homepage
+const effects = [
+  { id: 'lens', label: 'A. Glass lens', note: 'The cursor is a pane of tempered glass. Move fast to stretch it.' },
+  { id: 'heat', label: 'B. Heat shimmer', note: 'The cursor is a heat source. The photo ripples and tempers, then cools.' },
+  { id: 'pixel', label: 'C. Pixel temper', note: 'The photo resolves from pixels. The cursor melts it back into hot pixels.' },
+  { id: 'combo', label: 'D. Combo', note: 'The photo resolves from pixels, a glass sheen sweeps over it, then the cursor becomes the lens.' },
+  { id: 'forge', label: 'E. Forge', note: 'Bigger heat shimmer with a faint lens at the core. The hottest spots melt into glowing pixels. Intro: the photo burns in.' },
+] as const;
+const initial = 'forge';
+const intros = [
+  { id: 'text', label: 'Text only' },
+  { id: 'sequence', label: 'Photo, then text' },
+];
+const textModes = [
+  { id: 'off', label: 'Off' },
+  { id: 'glow', label: 'Glow' },
+  { id: 'shimmer', label: 'Glow + shimmer' },
+];
+---
+
+<Base title="Glass lab" description="Prototype hero effects." noindex>
+  <Hero photos={heroPhotos} gl={initial} glIntro="sequence" textHeat="shimmer" />
+
+  <details class="lab" open>
+    <summary class="lab-title">Glass lab</summary>
+    <div class="lab-body">
+    <div class="lab-row" role="group" aria-label="Effect">
+      {effects.map((e) => (
+        <button type="button" class="lab-btn" data-effect={e.id} data-note={e.note} aria-pressed={String(e.id === initial) as "true" | "false"}>{e.label}</button>
+      ))}
+    </div>
+    <p class="lab-note" aria-live="polite">{effects.find((e) => e.id === initial)!.note}</p>
+    <div class="lab-row" role="group" aria-label="Intro">
+      <span class="lab-label">Intro</span>
+      {intros.map((m) => <button type="button" class="lab-btn" data-intro={m.id} aria-pressed={String(m.id === 'sequence') as "true" | "false"}>{m.label}</button>)}
+    </div>
+    <label class="lab-slider">
+      <span>Photo intro</span>
+      <input type="range" data-timing="ms" min="600" max="2400" step="50" value="1500" />
+      <output>1500ms</output>
+    </label>
+    <label class="lab-slider">
+      <span>Text starts</span>
+      <input type="range" data-timing="cue" min="0" max="100" step="5" value="55" />
+      <output>55%</output>
+    </label>
+    <div class="lab-row" role="group" aria-label="Name on hover">
+      <span class="lab-label">Name</span>
+      {textModes.map((m) => <button type="button" class="lab-btn" data-text={m.id} aria-pressed={String(m.id === 'shimmer') as "true" | "false"}>{m.label}</button>)}
+    </div>
+    <div class="lab-row">
+      <label class="lab-field">
+        <span>Photo</span>
+        <select class="lab-photo">
+          {heroPhotos.map((p, i) => <option value={i}>{p.alt}</option>)}
+        </select>
+      </label>
+      <button type="button" class="lab-btn" data-replay>Replay intro</button>
+      <button type="button" class="lab-btn" data-ambient aria-pressed="false">Phone mode</button>
+    </div>
+    </div>
+  </details>
+</Base>
+
+<script>
+  import type { HeroEffect, HeroGL } from '../../utils/hero-gl';
+  import type { TextHeat, TextHeatMode } from '../../utils/text-heat';
+
+  type PhotoSet = { ar: number; sizes: [number, string][] }[];
+  type LabWindow = Window & {
+    __heroGL?: HeroGL | null;
+    __textHeat?: TextHeat | null;
+    __heroPhoto?: string;
+    __heroIndex?: number;
+    __heroPick?: (set: PhotoSet, el: HTMLElement) => string;
+  };
+  const w = window as LabWindow;
+  const gl = () => w.__heroGL;
+
+  // Replays the letter intro, and in "sequence" mode the photo intro first
+  function replay() {
+    const hero = document.querySelector<HTMLElement>('.hero')!;
+    const html = document.documentElement;
+    const seq = hero.dataset.glIntro === 'sequence';
+    html.dataset.tempered = '';
+    void hero.offsetWidth;
+    delete html.dataset.tempered;
+    hero.classList.toggle('hold-text', seq);
+    if (seq) gl()?.replayIntro();
+  }
+
+  // Single-choice button group
+  function group(lab: HTMLElement, attr: string, onPick: (value: string) => void) {
+    const btns = lab.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`);
+    btns.forEach((btn) => btn.addEventListener('click', () => {
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      onPick(btn.dataset[attr]!);
+    }));
+  }
+
+  document.addEventListener('astro:page-load', () => {
+    const lab = document.querySelector<HTMLElement>('.lab');
+    if (!lab || lab.dataset.ready) return;
+    lab.dataset.ready = 'true';
+
+    const note = lab.querySelector<HTMLElement>('.lab-note')!;
+    group(lab, 'effect', (id) => {
+      note.textContent = lab.querySelector<HTMLElement>(`[data-effect="${id}"]`)?.dataset.note ?? '';
+      gl()?.setEffect(id as HeroEffect);
+      replay();
+    });
+    group(lab, 'intro', (id) => {
+      document.querySelector<HTMLElement>('.hero')!.dataset.glIntro = id;
+      replay();
+    });
+    group(lab, 'text', (id) => {
+      document.querySelector<HTMLElement>('.hero')!.dataset.textHeat = id;
+      w.__textHeat?.setMode(id as TextHeatMode);
+    });
+
+    // Options are indexes into the Hero's photo sets; pick the size for this screen
+    const photo = lab.querySelector<HTMLSelectElement>('.lab-photo')!;
+    const photoEl = document.querySelector<HTMLElement>('.hero .photo')!;
+    const sets: PhotoSet[] = JSON.parse(photoEl.dataset.photos ?? '[]');
+    if (w.__heroIndex != null) photo.value = String(w.__heroIndex % sets.length);
+    photo.addEventListener('change', async () => {
+      const url = w.__heroPick?.(sets[Number(photo.value)], photoEl);
+      if (!url) return;
+      w.__heroPhoto = url;
+      w.__heroIndex = Number(photo.value);
+      photoEl.style.backgroundImage = `url('${url}')`;
+      await gl()?.setImage(url);
+      replay();
+    });
+
+    lab.querySelector('[data-replay]')!.addEventListener('click', replay);
+
+    // Intro timing: length of the photo intro, and how far in the letters start
+    const ms = lab.querySelector<HTMLInputElement>('[data-timing="ms"]')!;
+    const cue = lab.querySelector<HTMLInputElement>('[data-timing="cue"]')!;
+    const applyTiming = () => {
+      ms.nextElementSibling!.textContent = `${ms.value}ms`;
+      cue.nextElementSibling!.textContent = `${cue.value}%`;
+      gl()?.setIntroTiming(Number(ms.value), Number(cue.value) / 100);
+    };
+    ms.addEventListener('input', applyTiming);
+    cue.addEventListener('input', applyTiming);
+    ms.addEventListener('change', replay);
+    cue.addEventListener('change', replay);
+
+    const ambient = lab.querySelector<HTMLButtonElement>('[data-ambient]')!;
+    ambient.addEventListener('click', () => {
+      const on = ambient.getAttribute('aria-pressed') !== 'true';
+      ambient.setAttribute('aria-pressed', String(on));
+      gl()?.setAmbient(on);
+    });
+  });
+</script>
+
+<style>
+  .lab {
+    position: fixed;
+    right: 20px; bottom: 20px;
+    z-index: 50;
+    width: min(420px, calc(100vw - 40px));
+    padding: 16px;
+    background: rgba(17, 17, 20, 0.82);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--font-body);
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .lab:not([open]) { width: auto; padding: 10px 14px; }
+  .lab-body { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .lab-title {
+    cursor: pointer;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+  }
+
+  .lab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .lab-btn {
+    font: inherit; font-weight: 500;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+  .lab-btn:hover { border-color: var(--border-accent); background: var(--accent-glow); }
+  .lab-btn[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-glow); }
+
+  .lab-note { color: var(--text-muted); min-height: 1.5em; }
+  .lab-label { color: var(--text-muted); min-width: 3.5em; }
+  .lab-slider { display: grid; grid-template-columns: 6.5em 1fr 4em; align-items: center; gap: 8px; color: var(--text-muted); }
+  .lab-slider input { accent-color: var(--accent); }
+  .lab-slider output { color: var(--text); font-family: var(--font-mono); font-size: 12px; text-align: right; }
+
+  .lab-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
+  .lab-field select {
+    font: inherit; color: var(--text);
+    background: var(--bg-card);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 6px;
+    padding: 5px 8px;
+  }
+</style>

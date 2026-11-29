@@ -1,37 +1,99 @@
 ---
-interface HeroPhoto {
-  src: string;
-  alt: string;
-}
+import { getImage } from 'astro:assets';
+import type { HeroPhoto } from '../utils/hero-photos';
 
 interface Props {
   photos?: HeroPhoto[];
+  /** WebGL effect over the photo. Omit for the plain CSS photo. */
+  gl?: 'lens' | 'heat' | 'pixel' | 'combo' | 'forge';
+  /** First visit: "text" plays only the letter intro; "sequence" plays the photo intro, then the letters */
+  glIntro?: 'text' | 'sequence';
+  /** Name letters react to the cursor */
+  textHeat?: 'off' | 'glow' | 'shimmer';
 }
 
-// Default placeholder — replace with paths to your curated hero images in public/photos/
-// Requirements: dark tones, interesting texture, negative space on the left
-const defaultPhotos: HeroPhoto[] = [
-  { src: '', alt: '' },
-];
+const { photos = [], gl, glIntro = 'text', textHeat = 'off' } = Astro.props;
+const hasPhotos = photos.length > 0;
 
-const { photos = defaultPhotos } = Astro.props;
-const hasPhotos = photos.length > 0 && photos[0].src !== '';
+// WebP sizes per photo, never upscaled. The inline script picks one per device.
+// Phones also get a centred 2:3 crop so they don't download the hidden sides.
+const WIDTHS = [640, 960, 1280, 1920, 2560];
+const CROP_AR = 2 / 3;
+const CROP_WIDTHS = [480, 720, 960, 1280];
+const photoSets = await Promise.all(photos.map(async ({ image }) => {
+  const ar = image.width / image.height;
+  const max = Math.min(image.width, WIDTHS[WIDTHS.length - 1]);
+  const widths = [...WIDTHS.filter((w) => w < max), max];
+  const full = {
+    ar,
+    sizes: await Promise.all(widths.map(async (width) =>
+      [width, (await getImage({ src: image, width, format: 'webp', quality: 80 })).src] as const)),
+  };
+  const cropWidths = CROP_WIDTHS.filter((w) => w / CROP_AR <= image.height);
+  if (ar < CROP_AR * 1.2 || !cropWidths.length) return [full];
+  const crop = {
+    ar: CROP_AR,
+    sizes: await Promise.all(cropWidths.map(async (width) =>
+      [width, (await getImage({ src: image, width, height: Math.round(width / CROP_AR), fit: 'cover', position: 'center', format: 'webp', quality: 80 })).src] as const)),
+  };
+  return [full, crop];
+}));
 ---
 
-<section class="hero" aria-label="Introduction">
+<section class="hero" aria-label="Introduction" data-gl-intro={gl ? glIntro : undefined} data-text-heat={textHeat}>
   {hasPhotos && (
     <div class="photo-stage" aria-hidden="true">
       {/* Only the chosen photo downloads; it's picked before first paint. */}
-      <div class="photo" data-photos={JSON.stringify(photos.map(p => p.src))} />
+      <div class="photo" data-photos={JSON.stringify(photoSets)} />
       <script is:inline>
         (function () {
+          // Smallest file that still covers the hero at this screen's density (capped at 2x).
+          // A crop only qualifies if it's at least as wide (in shape) as the hero.
+          window.__heroPick = function (sets, el) {
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            var w = Math.max(el.offsetWidth, innerWidth), h = Math.max(el.offsetHeight, innerHeight);
+            var best = null;
+            sets.forEach(function (set) {
+              if (set !== sets[0] && set.ar < w / h) return;
+              var need = Math.max(w, h * set.ar) * dpr, pick = set.sizes[set.sizes.length - 1];
+              for (var i = 0; i < set.sizes.length; i++) if (set.sizes[i][0] >= need) { pick = set.sizes[i]; break; }
+              // Too-small files lose to any file that's sharp enough
+              var px = pick[0] * pick[0] / set.ar + (pick[0] < need ? 1e12 : 0);
+              if (!best || px < best.px) best = { px: px, src: pick[1] };
+            });
+            return best.src;
+          };
           var el = document.currentScript.previousElementSibling;
           if (el.style.backgroundImage) return;
           var list = JSON.parse(el.dataset.photos);
-          window.__heroPhoto = window.__heroPhoto || list[Math.floor(Math.random() * list.length)];
+          // Keep the same photo while browsing, but re-pick its size for this viewport
+          if (window.__heroIndex == null) window.__heroIndex = Math.floor(Math.random() * list.length);
+          window.__heroPhoto = window.__heroPick(list[window.__heroIndex % list.length], el);
           el.style.backgroundImage = "url('" + window.__heroPhoto + "')";
         })();
       </script>
+      {gl && (
+        <canvas class="photo-gl" data-effect={gl} />
+        <script is:inline>
+          // First visit: hold the photo back until the canvas is ready, so it
+          // fades in from dark. In "sequence" mode the letters also wait for
+          // the photo intro. Give up after 2.5s.
+          (function () {
+            var stage = document.currentScript.parentElement;
+            var hero = stage.parentElement;
+            var html = document.documentElement;
+            if (html.hasAttribute('data-tempered') || !window.WebGL2RenderingContext
+              || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            stage.classList.add('gl-pending');
+            if (hero.dataset.glIntro === 'sequence') hero.classList.add('hold-text');
+            setTimeout(function () {
+              if (stage.classList.contains('gl-on')) return;
+              stage.classList.remove('gl-pending');
+              hero.classList.remove('hold-text');
+            }, 2500);
+          })();
+        </script>
+      )}
     </div>
   )}
 
@@ -43,6 +105,14 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     <h1 class="name" aria-label="TemperedPixel">
       {[...'Tempered'].map((c, i) => <span class="l" style={`--i: ${i}`}>{c}</span>)}<span class="name-accent">{[...'Pixel'].map((c, j) => <span class="l" style={`--i: ${8 + j}; --j: ${j}`}>{c}</span>)}</span>
     </h1>
+    {textHeat !== 'off' || gl ? (
+      <svg class="haze-defs" aria-hidden="true" width="0" height="0">
+        <filter id="name-haze" x="-10%" y="-20%" width="120%" height="140%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.06" numOctaves="1" seed="3" />
+          <feDisplacementMap in="SourceGraphic" scale="0" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+    ) : null}
     <p class="bio">
       A showcase of work and experiments by <strong>Ryan Clayton</strong> — a senior front-end engineer working in platform engineering,
       design systems, and making complex tools understandable
@@ -54,19 +124,90 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
 
 <script>
   import { pickRandomIndex } from '../utils/photos';
+  import { createHeroGL, type HeroEffect, type HeroGL } from '../utils/hero-gl';
+  import { createTextHeat, type TextHeat, type TextHeatMode } from '../utils/text-heat';
+
+  type HeroPhotoSet = { ar: number; sizes: [number, string][] }[];
+  type HeroWindow = Window & {
+    __heroPhoto?: string;
+    __heroIndex?: number;
+    __heroPick?: (set: HeroPhotoSet, box: { offsetWidth: number; offsetHeight: number }) => string;
+    __heroGL?: HeroGL | null;
+    __textHeat?: TextHeat | null;
+  };
+  const w = window as HeroWindow;
+
+  let heroGL: HeroGL | null = null;
+  let textHeat: TextHeat | null = null;
+  let activeHero: HTMLElement | null = null;
+  function teardown() {
+    activeHero = null;
+    heroGL?.destroy();
+    textHeat?.destroy();
+    heroGL = w.__heroGL = null;
+    textHeat = w.__textHeat = null;
+  }
+
+  function initHero() {
+    const hero = document.querySelector<HTMLElement>('.hero');
+    if (hero && hero === activeHero) return;
+    teardown();
+    if (!hero || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    activeHero = hero;
+    const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    const name = hero.querySelector<HTMLElement>('.name');
+    if (name && finePointer) {
+      textHeat = w.__textHeat = createTextHeat(name, (hero.dataset.textHeat ?? 'off') as TextHeatMode);
+    }
+
+    const canvas = hero.querySelector<HTMLCanvasElement>('.photo-gl');
+    const stage = canvas?.parentElement;
+    if (!canvas || !stage || !w.__heroPhoto) return;
+    const release = () => hero.classList.remove('hold-text');
+    heroGL = w.__heroGL = createHeroGL(canvas, w.__heroPhoto, {
+      effect: canvas.dataset.effect as HeroEffect,
+      // False if the 2.5s fallback already showed the photo, so it doesn't reveal twice
+      intro: () => hero.classList.contains('hold-text'),
+      ambient: !finePointer,
+      onReady: () => stage.classList.add('gl-on'),
+      onFail: () => { stage.classList.remove('gl-pending', 'gl-on'); release(); },
+      onIntroCue: release,
+      introCue: 0.55,
+    });
+  }
+  // A failure must never leave the photo or name hidden
+  function safeInit() {
+    try {
+      initHero();
+    } catch (err) {
+      console.warn('[hero]', err);
+      teardown();
+      const hero = document.querySelector<HTMLElement>('.hero');
+      hero?.classList.remove('hold-text');
+      hero?.querySelector('.photo-stage')?.classList.remove('gl-pending', 'gl-on');
+    }
+  }
+  document.addEventListener('astro:page-load', safeInit);
 
   // Same photo while browsing (already cached); a new one on refresh. Set
   // before the swap so the transition snapshot already has it.
   document.addEventListener('astro:before-swap', (e) => {
+    teardown();
     // The "Pixel" temper animation has played; don't replay it while browsing
     e.newDocument.documentElement.dataset.tempered = '';
     const el = e.newDocument.querySelector<HTMLElement>('.hero .photo');
     if (!el?.dataset.photos) return;
-    const list: string[] = JSON.parse(el.dataset.photos);
-    const w = window as Window & { __heroPhoto?: string };
-    w.__heroPhoto ??= list[pickRandomIndex(list.length)];
+    const list: HeroPhotoSet[] = JSON.parse(el.dataset.photos);
+    w.__heroIndex ??= pickRandomIndex(list.length);
+    const src = w.__heroPick?.(list[w.__heroIndex % list.length], { offsetWidth: 0, offsetHeight: 0 });
+    if (!src) return;
+    w.__heroPhoto = src;
     el.style.backgroundImage = `url('${w.__heroPhoto}')`;
   });
+
+  // Start now on first load (astro:page-load waits for every image on the page)
+  safeInit();
 </script>
 
 <style>
@@ -94,6 +235,23 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     background-size: cover;
     background-position: center;
   }
+
+  /* WebGL layer: fades in over the CSS photo once it has drawn a frame */
+  .photo-gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s var(--ease-smooth);
+  }
+  .gl-on .photo-gl { opacity: 1; }
+  /* First load: the canvas owns the photo. The intro starts from dark, so skip
+     the fade; otherwise the CSS photo flashes through it. */
+  .gl-pending .photo { opacity: 0; }
+  .hold-text .gl-pending .photo-gl { transition: none; }
 
   /* Three-layer scrim */
   .scrim {
@@ -162,9 +320,23 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     :global(html:not([data-tempered])) .name-accent .l {
       animation:
         letter-in 0.8s ease-out calc(0.15s + var(--i) * 60ms) both,
-        letter-temper 1.4s cubic-bezier(0.4, 0, 0.2, 1) calc(1.4s + var(--j) * 130ms) both;
+        letter-temper 1.4s cubic-bezier(0.4, 0, 0.2, 1) calc(1.4s + var(--j) * 130ms) backwards;
     }
+
+    /* "sequence" intro: letters wait for the photo intro to finish */
+    .hold-text .name .l { animation-play-state: paused; }
   }
+
+  /* Text heat: letters warm toward straw near the cursor (no movement) */
+  .haze-defs { position: absolute; width: 0; height: 0; }
+  .name .l {
+    --heat: 0;
+    color: color-mix(in oklab, currentColor, var(--temper-straw) calc(var(--heat) * 75%));
+    text-shadow:
+      0 0 calc(var(--heat) * 34px) rgb(240 215 140 / calc(var(--heat) * 0.6)),
+      0 4px 60px rgba(0, 0, 0, 0.5);
+  }
+  .name .l.hot { filter: url(#name-haze); }
 
   .bio {
     font-family: var(--font-body);

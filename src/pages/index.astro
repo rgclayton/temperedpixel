@@ -2,20 +2,10 @@
 import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import ProjectGrid from '../components/ProjectGrid.astro';
-
-// Hero photos: resized copies in public/photos/hero/ (originals stay in public/photos/)
-// Each photo should be: dark tones, interesting texture, negative space left side
-const heroPhotos = [
-  { src: '/photos/hero/claytonkoa-sunset2.jpg', alt: 'Claytonkoa sunset' },
-  { src: '/photos/hero/deer.jpg', alt: 'Deer on hill' },
-  { src: '/photos/hero/nyc-bw.jpg', alt: 'NYC black and white' },
-  { src: '/photos/hero/rgc-graphic-illustartion.jpg', alt: 'Artist illustration' },
-  { src: '/photos/hero/cool-beck.jpg', alt: 'Abstract image' },
-  { src: '/photos/hero/firepit-artsy.jpg', alt: 'Fancy fire' },
-];
+import { heroPhotos } from '../utils/hero-photos';
 ---
 
 <Base title="Work">
-  <Hero photos={heroPhotos} />
+  <Hero photos={heroPhotos} gl="forge" glIntro="sequence" textHeat="shimmer" />
   <ProjectGrid />
 </Base>
