@@ -37,5 +37,14 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
       <slot />
     </main>
     <Footer />
+    <script>
+      // The router builds pages in a parsed document that can't load media, so
+      // swapped-in videos fail with "no supported sources". Retry them live.
+      document.addEventListener('astro:after-swap', () => {
+        document.querySelectorAll('video').forEach((v) => {
+          if (!v.currentSrc || v.error) v.load();
+        });
+      });
+    </script>
   </body>
 </html>
