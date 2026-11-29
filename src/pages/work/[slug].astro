@@ -29,8 +29,8 @@ const next = sorted[(idx + 1) % sorted.length];
 ---
 
 <Base title={title} description={summary}>
-  <article class="detail" style={`view-transition-name: card-${project.id}`}>
-    {image && <div class="cover-glow" style={`background-image: url('${image}')`} aria-hidden="true" />}
+  <article class="detail">
+    {image && <div class="cover-glow" style={`background-image: url('${image}'); view-transition-name: cover-${project.id}`} aria-hidden="true" />}
 
     <a href="/#work" class="back">← Work</a>
 

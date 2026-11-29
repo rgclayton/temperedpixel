@@ -5,6 +5,8 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/lora';
 import '@fontsource-variable/jetbrains-mono';
 import '../styles/global.css';
+// Project pages use Lora; fetch it at idle priority so it's ready before navigation
+import loraUrl from '@fontsource-variable/lora/files/lora-latin-wght-normal.woff2?url';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 
@@ -25,6 +27,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalURL} />
     <title>{title} — TemperedPixel</title>
+    <link rel="prefetch" href={loraUrl} as="font" type="font/woff2" crossorigin />
     <ClientRouter />
   </head>
   <body>
@@ -36,15 +39,3 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     <Footer />
   </body>
 </html>
-
-<script>
-  // ClientRouter swaps the DOM via fetch instead of a full navigation, so the
-  // browser's native "scroll to #hash" behavior never fires on links like
-  // `/#work`. Do it ourselves on every page load (initial load + transitions).
-  function scrollToHash() {
-    if (!location.hash) return;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-  }
-
-  document.addEventListener('astro:page-load', scrollToHash);
-</script>

@@ -150,6 +150,16 @@ Defined in `global.css`: `--page-max` (1280px), `--measure` (720px reading colum
 
 Placeholder projects (`placeholder: true`) get no card and no detail page; their URLs show the branded `src/pages/404.astro`.
 
+## Page transitions and performance
+
+- **Design bar:** refine every change with a critical design eye. Motion should feel smooth and intentional, never glitchy, and must keep readability and accessibility intact.
+- Hero photos are resized copies in `public/photos/hero/` (landscape 2560px, portrait 1800px, ~quality 72). Originals in `public/photos/` stay untouched. Only the chosen photo loads (hidden CSS backgrounds still download); it stays the same while browsing and changes on refresh.
+- Easing token `--ease-smooth` (`cubic-bezier(0.32, 0.72, 0, 1)`). The morph runs 0.45s; the incoming page 0.35s.
+- Only the clicked card gets `view-transition-name` (`cover-<slug>`, `title-<slug>`), set in `ProjectGrid.astro`. Naming every card puts all covers above the page and hides their text during the transition.
+- Coming back from a project, the origin card is scrolled into view (only if needed) in `astro:after-swap`, and card text fades in, rippling out from it.
+- No global `scroll-behavior: smooth`, and no scroll-to-hash script: Astro handles `#hash` links and back-scroll restore. Same-page anchor links scroll smoothly via `Nav.astro`.
+- Script listeners belong at module level, not inside `astro:page-load`; module scripts run once, so listeners added in page-load accumulate.
+
 ## Studio
 
 The "Studio" link in `src/components/Nav.astro` is live again (re-enabled 2026-11-28 alongside the first experiment, the visual diff slider). It's marked active on `/studio` and its sub-pages.

@@ -28,6 +28,9 @@
   --border-accent:      rgba(162, 89, 255, 0.2);
   --border-placeholder: #242430;
 
+  /* iOS-style deceleration: fast start, long soft settle */
+  --ease-smooth:  cubic-bezier(0.32, 0.72, 0, 1);
+
   /* Layout: every page edge lines up with the nav */
   --page-max:     1280px;
   --measure:      720px;  /* reading column */
@@ -68,7 +71,8 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+/* No smooth scrolling: it would animate the router's scroll during page transitions */
+html { scroll-padding-top: 80px; }
 
 body {
   background: var(--bg);
@@ -147,18 +151,23 @@ code, kbd, pre {
 }
 
 ::view-transition-old(root) {
-  animation: tp-slide-out 0.25s ease both;
+  animation: tp-slide-out 0.25s ease-in both;
 }
 
 ::view-transition-new(root) {
-  animation: tp-slide-in 0.25s ease both;
+  animation: tp-slide-in 0.35s var(--ease-smooth) both;
+}
+
+/* Card cover and title morph into the project page */
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease-smooth);
 }
 
 @keyframes tp-fade-in  { from { opacity: 0; } }
 @keyframes tp-fade-out { to   { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   ::view-transition-group(*) { animation: none; }
   ::view-transition-old(*) { animation: tp-fade-out 0.15s ease both; }
   ::view-transition-new(*) { animation: tp-fade-in 0.15s ease both; }

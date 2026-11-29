@@ -37,9 +37,13 @@ const projects = sorted.filter(p => !p.data.placeholder);
   // CSS `order` moves cards visually but not in tab order, so we physically
   // reorder the DOM to match instead — keeps keyboard/screen-reader order
   // in sync with what's shown at each breakpoint.
-  document.addEventListener('astro:page-load', () => {
+  let reorder = () => {};
+
+  // Runs on first load and right after each swap (before the new page is
+  // captured), so the returning card is in its final spot for the morph.
+  function initGrid() {
     const grid = document.querySelector('.grid');
-    if (!grid) return;
+    if (!grid) { reorder = () => {}; return; }
 
     // Original position, captured once — the fallback for ties on resort.
     const cards = Array.from(grid.children).map((card, naturalIndex) => ({ card, naturalIndex }));
@@ -48,22 +52,78 @@ const projects = sorted.filter(p => !p.data.placeholder);
       return Number(getComputedStyle(card).getPropertyValue(prop)) || 0;
     }
 
-    function reorder() {
+    reorder = () => {
       const width = window.innerWidth;
       const prop = width >= 1025 ? '--desktop-order' : width >= 641 ? '--tablet-order' : null;
 
-      cards
+      const sorted = cards
         .slice()
         .sort((a, b) => {
           const order = prop ? readOrder(a.card, prop) - readOrder(b.card, prop) : 0;
           return order || a.naturalIndex - b.naturalIndex;
-        })
-        .forEach(({ card }) => grid!.appendChild(card));
-    }
+        });
+
+      // Only touch the DOM when the order actually changes.
+      if (sorted.every(({ card }, i) => grid.children[i] === card)) return;
+      sorted.forEach(({ card }) => grid.appendChild(card));
+    };
 
     reorder();
-    window.addEventListener('resize', reorder);
+    revealFromOrigin();
+  }
+
+  initGrid();
+  document.addEventListener('astro:after-swap', initGrid);
+
+  // One listener for the session, not one per navigation.
+  window.addEventListener('resize', () => reorder());
+
+  // Only the clicked card morphs. Naming every card puts all covers above
+  // the page during the transition, hiding their text until it ends.
+  function nameCard(card: Element | null | undefined) {
+    const slug = (card as HTMLElement | null)?.dataset.slug;
+    if (!slug) return;
+    card!.querySelector<HTMLElement>('.card-bg')?.style.setProperty('view-transition-name', `cover-${slug}`);
+    card!.querySelector<HTMLElement>('.card-title')?.style.setProperty('view-transition-name', `title-${slug}`);
+  }
+
+  document.addEventListener('astro:before-preparation', (e) => {
+    document.querySelectorAll<HTMLElement>('.card [style*="view-transition-name"]')
+      .forEach((el) => el.style.removeProperty('view-transition-name'));
+    nameCard(e.sourceElement?.closest('.card'));
   });
+
+  // Coming back from a project: name its card in the incoming page and flag
+  // the page so card text fades in (see ProjectCard.astro).
+  document.addEventListener('astro:before-swap', (e) => {
+    const slug = e.from.pathname.match(/^\/work\/([^/]+)/)?.[1];
+    const card = slug && e.newDocument.querySelector(`.card[data-slug="${CSS.escape(slug)}"]`);
+    if (!card) return;
+    nameCard(card);
+    card.classList.add('is-origin');
+    e.newDocument.documentElement.dataset.returnFrom = slug;
+  });
+
+  // Bring the card you came from into view (only if it isn't already), then
+  // stagger the text fade by on-screen distance from it.
+  function revealFromOrigin() {
+    const origin = document.querySelector('.card.is-origin');
+    if (!origin) return;
+    const r = origin.getBoundingClientRect();
+    const navH = document.getElementById('site-nav')?.offsetHeight ?? 0;
+    if (r.top < navH || r.bottom > window.innerHeight) {
+      origin.scrollIntoView({ block: r.height > window.innerHeight - navH ? 'start' : 'center', behavior: 'instant' });
+    }
+    const center = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    };
+    const [ox, oy] = center(origin);
+    Array.from(document.querySelectorAll<HTMLElement>('.grid .card'))
+      .map((card) => { const [x, y] = center(card); return { card, d: Math.hypot(x - ox, y - oy) }; })
+      .sort((a, b) => a.d - b.d)
+      .forEach(({ card }, i) => card.style.setProperty('--reveal-i', String(i)));
+  }
 </script>
 
 <style>

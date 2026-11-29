@@ -21,13 +21,17 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
 <section class="hero" aria-label="Introduction">
   {hasPhotos && (
     <div class="photo-stage" aria-hidden="true">
-      {photos.map((photo, i) => (
-        <div
-          class="photo-slide"
-          data-index={i}
-          style={`background-image: url('${photo.src}')`}
-        />
-      ))}
+      {/* Only the chosen photo downloads; it's picked before first paint. */}
+      <div class="photo" data-photos={JSON.stringify(photos.map(p => p.src))} />
+      <script is:inline>
+        (function () {
+          var el = document.currentScript.previousElementSibling;
+          if (el.style.backgroundImage) return;
+          var list = JSON.parse(el.dataset.photos);
+          window.__heroPhoto = window.__heroPhoto || list[Math.floor(Math.random() * list.length)];
+          el.style.backgroundImage = "url('" + window.__heroPhoto + "')";
+        })();
+      </script>
     </div>
   )}
 
@@ -50,14 +54,16 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
 <script>
   import { pickRandomIndex } from '../utils/photos';
 
-  // A fresh random photo on each visit; not a slideshow.
-  function initHero() {
-    const slides = document.querySelectorAll<HTMLElement>('.photo-slide');
-    if (!slides.length) return;
-    slides[pickRandomIndex(slides.length)].classList.add('active');
-  }
-
-  document.addEventListener('astro:page-load', initHero);
+  // Same photo while browsing (already cached); a new one on refresh. Set
+  // before the swap so the transition snapshot already has it.
+  document.addEventListener('astro:before-swap', (e) => {
+    const el = e.newDocument.querySelector<HTMLElement>('.hero .photo');
+    if (!el?.dataset.photos) return;
+    const list: string[] = JSON.parse(el.dataset.photos);
+    const w = window as Window & { __heroPhoto?: string };
+    w.__heroPhoto ??= list[pickRandomIndex(list.length)];
+    el.style.backgroundImage = `url('${w.__heroPhoto}')`;
+  });
 </script>
 
 <style>
@@ -79,19 +85,12 @@ const hasPhotos = photos.length > 0 && photos[0].src !== '';
     z-index: 0;
   }
 
-  .photo-slide {
+  .photo {
     position: absolute;
     inset: 0;
     background-size: cover;
     background-position: center;
-    opacity: 0;
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .photo-slide { transition: opacity 0.9s ease; }
-  }
-
-  .photo-slide.active { opacity: 1; }
 
   /* Three-layer scrim */
   .scrim {

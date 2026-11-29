@@ -37,13 +37,14 @@ const {
   href={placeholder ? undefined : `/work/${slug}`}
   class:list={['card', `size-${size}`, tabletSize && `tablet-size-${tabletSize}`, { featured, placeholder, 'has-image': !!image }]}
   aria-label={placeholder ? `${title} — coming soon` : `View ${title} project`}
+  data-slug={slug}
   tabindex={placeholder ? -1 : 0}
-  style={`view-transition-name: card-${slug}; --desktop-order: ${desktopOrder ?? 0}; --tablet-order: ${tabletOrder ?? 0};`}
+  style={`--desktop-order: ${desktopOrder ?? 0}; --tablet-order: ${tabletOrder ?? 0};`}
 >
   {image && <div class="card-bg" style={`background-image: url('${image}')`} />}
   <div class="card-inner">
     <p class="card-type">{[type === 'design' && 'Design', year].filter(Boolean).join(' · ')}{placeholder ? ' · Coming soon' : ''}</p>
-    <h2 class="card-title" style={`view-transition-name: title-${slug}`}>{title}</h2>
+    <h2 class="card-title">{title}</h2>
     <p class="card-desc">{summary}</p>
     {tags.length > 0 && (
       <ul class="tags" role="list">
@@ -96,6 +97,22 @@ const {
   }
 
   .card-inner { flex: 1; position: relative; z-index: 1; }
+
+  /* Returning from a project: text fades in, rippling out from the card
+     you came from (--reveal-i set in ProjectGrid.astro). */
+  @keyframes card-text-in {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html[data-return-from]) .card-inner > * {
+      animation: card-text-in 0.5s var(--ease-smooth) both;
+      animation-delay: calc(0.3s + var(--reveal-i, 0) * 70ms);
+    }
+
+    /* Its title morphs in with the cover, so it doesn't need to fade */
+    :global(html[data-return-from]) .card.is-origin .card-title { animation: none; }
+  }
 
   /* Full-bleed background photo, only rendered when `image` is set.
      Without it, the card just keeps the plain --bg-card look above. */
