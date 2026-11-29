@@ -119,7 +119,7 @@ const {
 
   @media (prefers-reduced-motion: no-preference) {
     :global(html[data-return-from]) .card-inner > * {
-      animation: card-text-in 0.5s var(--ease-smooth) both;
+      animation: card-text-in 0.5s var(--ease-smooth) backwards;
       animation-delay: calc(0.3s + var(--reveal-i, 0) * 70ms);
     }
 

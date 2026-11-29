@@ -32,6 +32,7 @@ const { photos, constrained = false } = Astro.props;
 </div>
 
 <script>
+  import { onPageReady } from '../utils/page-ready';
   function initGallery() {
     const galleries = document.querySelectorAll<HTMLElement>('.gallery');
     galleries.forEach(gallery => {
@@ -50,7 +51,7 @@ const { photos, constrained = false } = Astro.props;
     });
   }
 
-  document.addEventListener('astro:page-load', initGallery);
+  onPageReady(initGallery);
 </script>
 
 <style>

@@ -78,9 +78,10 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
+  import { onPageReady } from '../utils/page-ready';
   // The address below isn't written in a form that matches a plain-text
   // scraper's pattern — it's assembled into a real mailto: href at runtime.
-  document.addEventListener('astro:page-load', () => {
+  onPageReady(() => {
     const emailLink = document.getElementById('email-link') as HTMLAnchorElement | null;
     if (!emailLink) return;
     const reversed = 'moc.liamg@lexipderepmet';

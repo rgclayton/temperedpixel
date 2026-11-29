@@ -23,6 +23,7 @@
 </div>
 
 <script>
+  import { onPageReady } from '../utils/page-ready';
   interface PhotoData {
     src: string;
     location: string;
@@ -98,7 +99,7 @@
     (window as any).__lightboxOpen = open;
   }
 
-  document.addEventListener('astro:page-load', initLightbox);
+  onPageReady(initLightbox);
 </script>
 
 <style>

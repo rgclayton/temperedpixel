@@ -74,7 +74,8 @@ const next = sorted[(idx + 1) % sorted.length];
 </Base>
 
 <script>
-  document.addEventListener('astro:page-load', () => {
+  import { onPageReady } from '../../utils/page-ready';
+  onPageReady(() => {
     const imgs = Array.from(document.querySelectorAll('.prose img')) as HTMLImageElement[];
     if (!imgs.length) return;
 

@@ -219,7 +219,8 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    padding: 0 var(--page-inline) 72px;
+    /* Top padding clears the fixed nav when the content outgrows a short screen */
+    padding: 112px var(--page-inline) 72px;
     overflow: hidden;
   }
 
@@ -351,6 +352,11 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
 
   @media (max-width: 1024px) {
     .hero { padding-bottom: 64px; }
+  }
+
+  /* Phones in landscape: little height, so tighten the spacing */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .hero { min-height: 100svh; padding-top: 88px; padding-bottom: 40px; }
   }
 
   @media (max-width: 640px) {

@@ -86,6 +86,7 @@ const {
 </figure>
 
 <script>
+  import { onPageReady } from '../utils/page-ready';
   function initDiffSliders() {
     document.querySelectorAll<HTMLElement>('[data-diff-slider]').forEach((fig) => {
       if (fig.dataset.ready) return;
@@ -182,7 +183,7 @@ const {
     });
   }
 
-  document.addEventListener('astro:page-load', initDiffSliders);
+  onPageReady(initDiffSliders);
 </script>
 
 <style>
