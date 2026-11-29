@@ -84,15 +84,19 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
 </Base>
 
 <style>
+  /* Reading column; the demo runs wider, capped at its native 800px */
   .detail {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 120px 48px 80px;
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure));
+    justify-content: center;
+    padding: 120px var(--gutter) 80px;
   }
+
+  .back { justify-self: start; }
 
   .back {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
     color: var(--text-dim);
     text-decoration: none;
     display: inline-block;
@@ -120,7 +124,7 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
 
   .meta-item {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 1px;
+    font-size: 12px; letter-spacing: 0.08em;
     color: var(--text-dim);
     margin-bottom: 16px;
   }
@@ -159,7 +163,11 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
     font-size: 0.85em;
   }
 
-  .demo { margin: 40px 0 8px; }
+  .demo {
+    width: min(800px, 100vw - 2 * var(--gutter));
+    justify-self: center;
+    margin: 40px 0 8px;
+  }
 
   .legend {
     list-style: none;
@@ -178,6 +186,6 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
   }
 
   @media (max-width: 640px) {
-    .detail { padding: 100px 20px 60px; }
+    .detail { padding-block: 100px 60px; }
   }
 </style>

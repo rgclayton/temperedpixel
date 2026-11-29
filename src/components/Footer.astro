@@ -12,7 +12,7 @@ const year = new Date().getFullYear();
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 32px 48px;
+    padding: 32px var(--page-inline);
     border-top: 1px solid var(--border);
     margin-top: 80px;
   }
@@ -26,6 +26,6 @@ const year = new Date().getFullYear();
   }
 
   @media (max-width: 640px) {
-    footer { padding: 24px 20px; flex-direction: column; gap: 8px; text-align: center; }
+    footer { padding-block: 24px; flex-direction: column; gap: 8px; text-align: center; }
   }
 </style>

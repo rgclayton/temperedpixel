@@ -1,0 +1,63 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Page not found" description="This page doesn’t exist.">
+  <div class="not-found">
+    <p class="eyebrow">404</p>
+    <h1>This page doesn’t exist.</h1>
+    <p class="body">It may have moved, or it isn't ready yet.</p>
+    <ul class="links" role="list">
+      <li><a href="/#work">Work <span aria-hidden="true">→</span></a></li>
+      <li><a href="/studio">Studio <span aria-hidden="true">→</span></a></li>
+      <li><a href="/about">About <span aria-hidden="true">→</span></a></li>
+    </ul>
+  </div>
+</Base>
+
+<style>
+  .not-found {
+    min-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 120px var(--page-inline) 40px;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--accent-text);
+    margin-bottom: 14px;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(40px, 7vw, 88px);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+    color: var(--text);
+    max-width: 14ch;
+    margin-bottom: 20px;
+  }
+
+  .body {
+    font-size: 18px; font-weight: 350;
+    color: var(--text-muted);
+    margin-bottom: 36px;
+  }
+
+  .links { display: flex; flex-wrap: wrap; gap: 12px 36px; list-style: none; }
+
+  .links a {
+    font-family: var(--font-display);
+    font-size: 20px; font-weight: 800; letter-spacing: -0.01em;
+    color: var(--text); text-decoration: none;
+    display: inline-block; padding-block: 10px; margin-block: -10px;
+    transition: color 0.2s;
+  }
+
+  .links a span { color: var(--accent-text); }
+  .links a:hover { color: var(--accent-text); }
+</style>

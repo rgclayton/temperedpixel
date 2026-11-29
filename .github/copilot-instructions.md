@@ -62,10 +62,12 @@ Adding a new project:
 
 ## Card background images
 
-- Full-bleed with a dark scrim (`rgba(17,17,20,0.72)`)
+- Full-bleed with a top-down gradient scrim (dark behind the text, lighter at the bottom so the image shows)
 - When `image` is set, text switches to white overrides (`.has-image` class)
-- Hover effect: `.card-bg` zooms to `scale(1.14)`, transition 0.5s ease, no translation
-- `background-position: left` (intentional — keeps the subject in frame for most screenshots)
+- Hover effect: `.card-bg` zooms to `scale(1.05)`, only when reduced motion isn't requested
+- `background-position: left bottom`
+- The card label shows the year (prefixed with "Design" for design projects), not a repeated "Engineering"
+- Detail pages reuse the cover as a soft wash behind the header (`.cover-glow`), and the "Next project" link is a cover tile
 
 ## CSS scoping
 
@@ -136,10 +138,17 @@ Projects: Milo, Adobe.com Site Redesign, Forge, Otto, Dexter/AEM, Technical Comm
 
 - Text must meet WCAG AA: 4.5:1 (3:1 for ≥24px or ≥18.66px bold). `--text-dim` is #9a9aa3 for this reason; don't darken it.
 - Use `--accent-text` (not `--accent`) for purple **text**; `--accent` is 4.4:1 on cards. `--accent` stays for borders, glows and large display text.
-- Minimum font size is 12px everywhere, mobile included, **except tags** (`.tag`, 9px, weight 500, per Ryan's design call; a larger size unbalanced the cards). Mono labels use `font-weight: 400` (body is 300, which is too thin for small mono).
+- Type scale: 12px for interactive text (nav, links, buttons, meta); 11px weight 500 with em tracking for scanned labels (eyebrows, card/detail type, section and footer labels); 10px weight 500 `--text-tag` for tags (Ryan's design call). Body weight is 350; never use weight 300 under 14px.
+- Letter-spacing is always in `em`, never `px`.
 - Balance accessibility fixes against the visual design; review changes critically for hierarchy and balance, not just audit scores.
 - Links inside prose are underlined, not color-only.
 - The global `:focus-visible` ring is in `global.css`; don't remove outlines without replacing them.
+
+## Layout tokens
+
+Defined in `global.css`: `--page-max` (1280px), `--measure` (720px reading column), `--measure-wide` (960px), `--gutter`, and `--page-inline`. Full-width sections (nav, hero, grid, footer, Studio, 404) pad with `--page-inline` so every left edge lines up with the nav. Reading pages use a `--measure` column. `--page-inline` uses `%`, so only apply it to full-width elements.
+
+Placeholder projects (`placeholder: true`) get no card and no detail page; their URLs show the branded `src/pages/404.astro`.
 
 ## Studio
 
@@ -167,6 +176,7 @@ Correct DNS records at the registrar (GoDaddy):
 - Confirm HTTPS cert issued for temperedpixel.com and enable "Enforce HTTPS".
 
 **Medium priority**
+- 404 page background photo: add a full-bleed photo with a dark scrim behind `src/pages/404.astro`, like the homepage hero. Ryan is choosing the image.
 - More live page links: Adobe.com Site Redesign has a "Live pages" section — add more URLs as redesign waves launch.
 - Forge/Milo detail screenshots: could add inline screenshots the way Otto has them.
 

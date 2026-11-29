@@ -4,6 +4,7 @@ interface Props {
   title: string;
   type: 'engineering' | 'design';
   summary: string;
+  year?: string;
   tags: string[];
   placeholder?: boolean;
   featured?: boolean;
@@ -20,6 +21,7 @@ const {
   title,
   type,
   summary,
+  year,
   tags,
   placeholder = false,
   featured = false,
@@ -40,7 +42,7 @@ const {
 >
   {image && <div class="card-bg" style={`background-image: url('${image}')`} />}
   <div class="card-inner">
-    <p class="card-type">{type === 'engineering' ? 'Engineering' : 'Design'}{placeholder ? ' · Coming soon' : ''}</p>
+    <p class="card-type">{[type === 'design' && 'Design', year].filter(Boolean).join(' · ')}{placeholder ? ' · Coming soon' : ''}</p>
     <h2 class="card-title" style={`view-transition-name: title-${slug}`}>{title}</h2>
     <p class="card-desc">{summary}</p>
     {tags.length > 0 && (
@@ -102,22 +104,24 @@ const {
     inset: 0;
     z-index: 0;
     background-size: cover;
-    background-position: left;
+    background-position: left bottom;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .card-bg { transition: transform 0.5s ease; }
-    .card:hover .card-bg { transform: scale(1.14); }
+    .card:hover .card-bg { transform: scale(1.05); }
   }
 
-  /* Scrim for legibility over an arbitrary photo. Hardcoded, not theme
-     tokens — same as Hero.astro's scrim, since this must work regardless
-     of light/dark site theme. */
+  /* Scrim: dark where the text sits, lets the photo show below. Hardcoded
+     like Hero.astro's scrim so it works in either theme. */
   .card-bg::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: rgba(17, 17, 20, 0.72);
+    background: linear-gradient(180deg,
+      rgba(17, 17, 20, 0.92) 0%,
+      rgba(17, 17, 20, 0.85) 45%,
+      rgba(17, 17, 20, 0.25) 100%);
   }
 
   .card.has-image .card-type  { color: #b57bff; }

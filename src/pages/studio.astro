@@ -16,6 +16,10 @@ const talks = allExperiments
   .sort((a, b) => b.data.date.localeCompare(a.data.date));
 
 const hasPhotos = photosData.length > 0;
+
+// "2026-11-28" → "Nov 2026"
+const formatDate = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 // Photography isn't ready yet; flip to true to show the gallery again.
 const showPhotography = false;
 ---
@@ -56,7 +60,7 @@ const showPhotography = false;
                 </span>
                 <span class="item-desc">{e.data.description}</span>
               </div>
-              <span class="item-date">{e.data.date}</span>
+              <time class="item-date" datetime={e.data.date}>{formatDate(e.data.date)}</time>
             </li>
           ))}
         </ol>
@@ -65,9 +69,9 @@ const showPhotography = false;
       )}
     </section>
 
+    {talks.length > 0 && (
     <section class="section" aria-label="Talks and demos">
       <h2 class="section-heading">Talks & Demos</h2>
-      {talks.length > 0 ? (
         <ol class="item-list" role="list">
           {talks.map(t => (
             <li class="item">
@@ -80,21 +84,19 @@ const showPhotography = false;
                 </span>
                 <span class="item-desc">{t.data.description}</span>
               </div>
-              <span class="item-date">{t.data.date}</span>
+              <time class="item-date" datetime={t.data.date}>{formatDate(t.data.date)}</time>
             </li>
           ))}
         </ol>
-      ) : (
-        <p class="empty-state">Talks and demos coming soon.</p>
-      )}
     </section>
+    )}
 
   </div>
 </Base>
 
 <style>
   .studio {
-    padding: 100px 48px 80px;
+    padding: 120px var(--page-inline) 80px;
   }
 
   .section {
@@ -102,7 +104,7 @@ const showPhotography = false;
   }
 
   .section-heading {
-    font-size: clamp(28px, 4vw, 44px);
+    font-size: clamp(36px, 5vw, 56px);
     letter-spacing: -0.03em;
     color: var(--text);
     margin-bottom: 32px;
@@ -110,7 +112,7 @@ const showPhotography = false;
 
   .empty-state {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
     color: var(--text-dim);
     padding: 48px 0;
     border-top: 1px solid var(--border);
@@ -124,7 +126,7 @@ const showPhotography = false;
   .item {
     display: flex; justify-content: space-between; align-items: flex-start;
     gap: 24px;
-    padding: 18px 0;
+    padding: 28px 0;
     border-bottom: 1px solid var(--border);
   }
 
@@ -137,7 +139,8 @@ const showPhotography = false;
 
   .item-title {
     font-family: var(--font-display);
-    font-size: 15px; font-weight: 800;
+    font-size: clamp(20px, 2.2vw, 26px); font-weight: 800;
+    letter-spacing: -0.02em;
     color: var(--text);
   }
 
@@ -150,19 +153,20 @@ const showPhotography = false;
 
   .item-desc {
     font-family: var(--font-body);
-    font-size: 14px; font-weight: 400;
-    color: var(--text-dim); line-height: 1.5;
+    font-size: 15px; font-weight: 400;
+    color: var(--text-dim); line-height: 1.6;
+    max-width: 60ch;
   }
 
   .item-date {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--text-dim); white-space: nowrap;
     padding-top: 3px;
   }
 
   @media (max-width: 640px) {
-    .studio { padding: 80px 20px 60px; }
+    .studio { padding-block: 100px 60px; }
     .item { flex-direction: column; gap: 8px; }
   }
 </style>

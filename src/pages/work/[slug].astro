@@ -4,7 +4,8 @@ import Base from '../../layouts/Base.astro';
 import Lightbox from '../../components/Lightbox.astro';
 
 export async function getStaticPaths() {
-  const projects = await getCollection('projects');
+  // Placeholders get no page until they have real content.
+  const projects = await getCollection('projects', p => !p.data.placeholder);
   return projects.map(project => ({
     params: { slug: project.id },
     props:  { project },
@@ -17,7 +18,7 @@ interface Props {
 
 const { project } = Astro.props;
 const { Content } = await render(project);
-const { title, type, summary, year, role, tags, github, live, placeholder } = project.data;
+const { title, type, summary, year, role, tags, github, live, image } = project.data;
 
 // Next project navigation — placeholders excluded so the chain wraps
 // straight to the first real project instead of dead-ending near the end.
@@ -29,6 +30,7 @@ const next = sorted[(idx + 1) % sorted.length];
 
 <Base title={title} description={summary}>
   <article class="detail" style={`view-transition-name: card-${project.id}`}>
+    {image && <div class="cover-glow" style={`background-image: url('${image}')`} aria-hidden="true" />}
 
     <a href="/#work" class="back">← Work</a>
 
@@ -48,15 +50,9 @@ const next = sorted[(idx + 1) % sorted.length];
       )}
     </header>
 
-    {placeholder ? (
-      <div class="placeholder-body">
-        <p>This project is coming soon. Check back later.</p>
-      </div>
-    ) : (
-      <div class="prose">
-        <Content />
-      </div>
-    )}
+    <div class="prose">
+      <Content />
+    </div>
 
     <div class="detail-links">
       {github && <a href={github} class="detail-link" target="_blank" rel="noopener noreferrer">GitHub →<span class="visually-hidden"> (opens in new tab)</span></a>}
@@ -65,8 +61,11 @@ const next = sorted[(idx + 1) % sorted.length];
 
     {next && (
       <nav class="next-project" aria-label="Next project">
-        <span class="next-label">Next</span>
-        <a href={`/work/${next.id}`} class="next-link">{next.data.title} →</a>
+        <a href={`/work/${next.id}`} class="next-tile">
+          {next.data.image && <span class="next-bg" style={`background-image: url('${next.data.image}')`} aria-hidden="true" />}
+          <span class="next-label">Next project</span>
+          <span class="next-title">{next.data.title} <span aria-hidden="true">→</span></span>
+        </a>
       </nav>
     )}
 
@@ -98,16 +97,39 @@ const next = sorted[(idx + 1) % sorted.length];
 </script>
 
 <style>
+  /* Reading column, with the cover and next tile running wider */
   .detail {
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 120px 48px 80px;
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure));
+    justify-content: center;
+    padding: 120px var(--gutter) 80px;
+  }
+
+  .back { justify-self: start; }
+
+  .next-project {
+    width: min(var(--measure-wide), 100vw - 2 * var(--gutter));
+    justify-self: center;
+  }
+
+  /* The card's blurred cover, carried over as a soft wash behind the header */
+  .detail { position: relative; isolation: isolate; }
+
+  .cover-glow {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 560px;
+    z-index: -1;
+    background-size: cover;
+    background-position: center top;
+    opacity: 0.35;
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 100%);
   }
 
   .back {
     font-family: var(--font-mono); font-weight: 400;
     font-size: 12px;
-    letter-spacing: 2px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--text-dim);
     text-decoration: none;
@@ -145,7 +167,7 @@ const next = sorted[(idx + 1) % sorted.length];
   .meta-item {
     font-family: var(--font-mono); font-weight: 400;
     font-size: 12px;
-    letter-spacing: 1px;
+    letter-spacing: 0.08em;
     color: var(--text-dim);
   }
 
@@ -179,6 +201,7 @@ const next = sorted[(idx + 1) % sorted.length];
   }
 
   .prose :global(p) { margin-bottom: 20px; }
+  .prose > :global(:last-child) { margin-bottom: 0; }
 
   .prose :global(strong) { color: var(--text); font-weight: 600; }
 
@@ -206,16 +229,6 @@ const next = sorted[(idx + 1) % sorted.length];
     margin: 32px 0;
   }
 
-  .placeholder-body {
-    font-family: var(--font-body);
-    font-size: 14px;
-    color: var(--text-dim);
-    padding: 48px 0;
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    margin: 48px 0;
-  }
-
   .detail-links {
     display: flex; gap: 20px;
     margin-top: 48px;
@@ -225,7 +238,7 @@ const next = sorted[(idx + 1) % sorted.length];
 
   .detail-link {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
     color: var(--accent-text); text-decoration: none;
     transition: color 0.2s;
     display: inline-block; padding-block: 12px; margin-block: -12px;
@@ -233,28 +246,69 @@ const next = sorted[(idx + 1) % sorted.length];
 
   .detail-link:hover { color: var(--text); }
 
-  .next-project {
-    display: flex; align-items: center; gap: 16px;
-    margin-top: 64px; padding-top: 32px;
-    border-top: 1px solid var(--border);
+  .next-project { margin-top: 64px; }
+
+  .next-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    min-height: 220px;
+    padding: 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    overflow: hidden;
+    text-decoration: none;
+    transition: border-color 0.2s;
   }
+
+  .next-tile:hover { border-color: rgba(162, 89, 255, 0.55); }
+
+  .next-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: left top;
+  }
+
+  /* Same scrim direction as the cards, flipped so text sits at the bottom */
+  .next-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg,
+      rgba(17, 17, 20, 0.95) 0%,
+      rgba(17, 17, 20, 0.8) 45%,
+      rgba(17, 17, 20, 0.3) 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .next-bg { transition: transform 0.5s ease; }
+    .next-tile:hover .next-bg { transform: scale(1.05); }
+  }
+
+  .next-label,
+  .next-title { position: relative; }
 
   .next-label {
-    font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
-    color: var(--text-dim);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: #b57bff;
   }
 
-  .next-link {
+  .next-title {
     font-family: var(--font-display);
-    font-size: 18px; font-weight: 800;
-    color: var(--text); text-decoration: none;
-    transition: color 0.2s;
+    font-size: clamp(24px, 3.5vw, 36px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: #ffffff;
   }
-
-  .next-link:hover { color: var(--accent-text); }
 
   @media (max-width: 640px) {
-    .detail { padding: 100px 20px 60px; }
+    .detail { padding-block: 100px 60px; }
+    .next-tile { min-height: 180px; padding: 20px; }
   }
 </style>

@@ -63,13 +63,13 @@ import Base from '../layouts/Base.astro';
       <h2>Get in touch</h2>
       <div class="contact-links">
         <a href="https://github.com/rgclayton" target="_blank" rel="noopener noreferrer" class="contact-link">
-          GitHub →<span class="visually-hidden"> (opens in new tab)</span>
+          GitHub <span aria-hidden="true">→</span><span class="visually-hidden"> (opens in new tab)</span>
         </a>
         <a href="https://www.linkedin.com/in/ryan-c-7613892" target="_blank" rel="noopener noreferrer" class="contact-link">
-          LinkedIn →<span class="visually-hidden"> (opens in new tab)</span>
+          LinkedIn <span aria-hidden="true">→</span><span class="visually-hidden"> (opens in new tab)</span>
         </a>
         <a href="#" id="email-link" class="contact-link">
-          Email →
+          Email <span aria-hidden="true">→</span>
         </a>
       </div>
     </section>
@@ -90,9 +90,9 @@ import Base from '../layouts/Base.astro';
 
 <style>
   .about {
-    max-width: 680px;
+    max-width: calc(var(--measure) + 2 * var(--gutter));
     margin: 0 auto;
-    padding: 120px 48px 80px;
+    padding: 120px var(--gutter) 80px;
   }
 
   .about-header { margin-bottom: 48px; }
@@ -156,7 +156,7 @@ import Base from '../layouts/Base.astro';
 
   .timeline-year {
     font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
+    font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--text-dim); white-space: nowrap;
   }
 
@@ -174,20 +174,25 @@ import Base from '../layouts/Base.astro';
 
   .contact h2 { margin-bottom: 20px; }
 
-  .contact-links { display: flex; gap: 24px; }
+  /* Contact is the page's call to action, so it gets display type */
+  .contact-links { display: flex; flex-wrap: wrap; gap: 12px 36px; }
 
   .contact-link {
-    font-family: var(--font-mono); font-weight: 400;
-    font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
-    color: var(--accent-text); text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 20px; font-weight: 800; letter-spacing: -0.01em;
+    color: var(--text); text-decoration: none;
     transition: color 0.2s;
-    display: inline-block; padding-block: 12px; margin-block: -12px;
+    display: inline-block; padding-block: 10px; margin-block: -10px;
   }
 
-  .contact-link:hover { color: var(--text); }
+  .contact-link span[aria-hidden] { color: var(--accent-text); transition: transform 0.2s; display: inline-block; }
+  .contact-link:hover { color: var(--accent-text); }
+  @media (prefers-reduced-motion: no-preference) {
+    .contact-link:hover span[aria-hidden] { transform: translateX(3px); }
+  }
 
   @media (max-width: 640px) {
-    .about { padding: 100px 20px 60px; }
+    .about { padding-block: 100px 60px; }
     .timeline-item { grid-template-columns: 1fr; gap: 4px; }
   }
 </style>

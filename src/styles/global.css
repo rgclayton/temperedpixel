@@ -28,6 +28,13 @@
   --border-accent:      rgba(162, 89, 255, 0.2);
   --border-placeholder: #242430;
 
+  /* Layout: every page edge lines up with the nav */
+  --page-max:     1280px;
+  --measure:      720px;  /* reading column */
+  --measure-wide: 960px;  /* covers and demos */
+  --gutter:       clamp(20px, 4vw, 48px);
+  --page-inline:  max(var(--gutter), calc((100% - var(--page-max)) / 2));
+
   /* Fonts */
   --font-display:  'DM Sans Variable', 'DM Sans', sans-serif;
   --font-body:     'Space Grotesk Variable', 'Space Grotesk', sans-serif;
@@ -71,7 +78,13 @@ body {
   font-weight: 350;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  /* Keeps the footer at the bottom on short pages */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
+
+main { flex: 1; }
 
 img, video { display: block; max-width: 100%; }
 
