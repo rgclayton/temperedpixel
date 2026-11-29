@@ -160,6 +160,15 @@ Placeholder projects (`placeholder: true`) get no card and no detail page; their
 - No global `scroll-behavior: smooth`, and no scroll-to-hash script: Astro handles `#hash` links and back-scroll restore. Same-page anchor links scroll smoothly via `Nav.astro`.
 - Script listeners belong at module level, not inside `astro:page-load`; module scripts run once, so listeners added in page-load accumulate.
 
+## Motion and effects (Phase 3)
+
+- Temper colours: `--temper-straw` → `--temper-bronze` → `--accent` (purple), like heated steel.
+- Hero name intro: letters fade in place (opacity only, no movement), then "Pixel" heats letter by letter. It plays once per session (`html[data-tempered]` is set on swap), so refreshing replays it.
+- Cards: cursor glow (`--mx`/`--my`) on mouse devices instead of a zoom. A time-based rise (`.reveal-pending` → `.revealing`) runs when a card enters from below. A card re-arms only once it's fully off-screen below, so scrolling down replays the rise and scrolling up never does.
+- `DiffSlider` takes a `changes` prop (`label`, `note`, `box` in %, `pos`). Chips spotlight the region and glide the split. After the first sweep they glow once as a click hint. Chips are styled unlike static tags (sentence case, filled, icon) so they read as buttons.
+- Hover uses colour, light and border only. Save movement (lift, shift) for when it means something.
+- Every effect is skipped under `prefers-reduced-motion`.
+
 ## Studio
 
 The "Studio" link in `src/components/Nav.astro` is live again (re-enabled 2026-11-28 alongside the first experiment, the visual diff slider). It's marked active on `/studio` and its sub-pages.

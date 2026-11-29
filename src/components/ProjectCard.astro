@@ -96,7 +96,7 @@ const {
     cursor: default;
   }
 
-  .card-inner { flex: 1; position: relative; z-index: 1; }
+  .card-inner { flex: 1; position: relative; z-index: 2; }
 
   /* Returning from a project: text fades in, rippling out from the card
      you came from (--reveal-i set in ProjectGrid.astro). */
@@ -124,9 +124,51 @@ const {
     background-position: left bottom;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .card-bg { transition: transform 0.5s ease; }
-    .card:hover .card-bg { transform: scale(1.05); }
+  /* The cursor is a heat source: a soft wash inside, and the border glows
+     straw -> bronze -> purple around it. --mx/--my set in ProjectGrid.astro. */
+  @media (hover: hover) {
+    .card:not(.placeholder)::before,
+    .card:not(.placeholder)::after {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 1;
+    }
+
+    .card:not(.placeholder)::before {
+      inset: 0;
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(162, 89, 255, 0.16), transparent 65%);
+    }
+
+    /* Inside the border; overflow: hidden would clip it on the border itself */
+    .card:not(.placeholder)::after {
+      inset: 0;
+      border-radius: 7px;
+      padding: 1.5px;
+      background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%),
+        var(--temper-straw), var(--temper-bronze) 30%, var(--accent) 55%, transparent 80%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    }
+
+    .card:not(.placeholder):hover::before,
+    .card:not(.placeholder):hover::after { opacity: 1; }
+  }
+
+  /* Cards rise in as they enter the viewport. Classes are set in
+     ProjectGrid.astro, so without JS (or with reduced motion) they just show. */
+  @keyframes card-rise {
+    from { opacity: 0; transform: translateY(56px) scale(0.97); }
+  }
+
+  .card.reveal-pending { opacity: 0; }
+
+  .card.revealing {
+    animation: card-rise 0.9s var(--ease-smooth) var(--rise-delay, 0s) both;
   }
 
   /* Scrim: dark where the text sits, lets the photo show below. Hardcoded
@@ -212,7 +254,7 @@ const {
   .arrow {
     position: absolute;
     bottom: 16px; right: 16px;
-    z-index: 1;
+    z-index: 2;
     width: 28px; height: 28px;
     border: 1px solid rgba(162, 89, 255, 0.3);
     border-radius: 50%;

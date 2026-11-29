@@ -41,6 +41,11 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
         alt="Base Card block showing the bottom of the card image, a 'Create a story' heading, body copy and a 'Browse authoring guides' link."
         beforeLabel="Stage"
         afterLabel="Branch"
+        changes={[
+          { label: 'Spacing', note: '16px more padding above the text pushes everything down.', box: [2.5, 49, 95, 13.3], pos: 14 },
+          { label: 'Heading', note: 'Slightly larger than the design.', box: [3.5, 54, 20, 19], pos: 13 },
+          { label: 'Link', note: 'Blue where black was intended.', box: [3.5, 77.5, 22, 15], pos: 14 },
+        ]}
       >
         Drag the handle, or focus it and use the arrow keys. Switch to Diff to see exactly which pixels changed.
       </DiffSlider>

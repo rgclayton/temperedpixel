@@ -8,11 +8,14 @@ interface Props {
   alt: string;
   beforeLabel?: string;
   afterLabel?: string;
+  /** Spotlight chips. `box` is [left, top, width, height] in % of the image;
+      `pos` is where the split moves to (%). */
+  changes?: { label: string; note: string; box: [number, number, number, number]; pos: number }[];
 }
 
 const {
   before, after, diff, width, height, alt,
-  beforeLabel = 'Before', afterLabel = 'After',
+  beforeLabel = 'Before', afterLabel = 'After', changes = [],
 } = Astro.props;
 ---
 
@@ -36,6 +39,7 @@ const {
     {diff && (
       <img class="ds-img ds-diff" src={diff} alt="Pixel diff: changed pixels highlighted in red" width={width} height={height} loading="lazy" decoding="async" />
     )}
+    {changes.length > 0 && <div class="ds-focus" aria-hidden="true"></div>}
     <span class="ds-label ds-label-before" aria-hidden="true">{beforeLabel}</span>
     <span class="ds-label ds-label-after" aria-hidden="true">{afterLabel}</span>
     <!-- Native range keeps keyboard and screen-reader support; it sits invisibly over the images. -->
@@ -50,6 +54,29 @@ const {
     <div class="ds-handle" aria-hidden="true"></div>
   </div>
 
+  {changes.length > 0 && (
+    <div class="ds-changes" role="group" aria-label="Jump to a change">
+      <span class="ds-changes-label" aria-hidden="true">Spotlight a change</span>
+      {changes.map((c, i) => (
+        <button
+          type="button"
+          class="ds-chip"
+          style={`--k: ${i}`}
+          aria-pressed="false"
+          data-box={c.box.join(',')}
+          data-pos={c.pos}
+          data-note={c.note}
+        >
+          <svg class="ds-chip-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2" />
+          </svg>
+          <span class="ds-chip-label">{c.label}</span>
+        </button>
+      ))}
+      <p class="ds-note" aria-live="polite"></p>
+    </div>
+  )}
+
   {Astro.slots.has('default') && <figcaption class="ds-caption"><slot /></figcaption>}
 </figure>
 
@@ -63,12 +90,77 @@ const {
       const range = fig.querySelector<HTMLInputElement>('.ds-range')!;
       const { beforeLabel, afterLabel } = fig.dataset;
 
-      const update = () => {
-        stage.style.setProperty('--pos', `${range.value}%`);
+      // The range snaps to whole steps; animations pass a precise value so the
+      // split glides instead of jumping in 1% increments.
+      const update = (pos = Number(range.value)) => {
+        stage.style.setProperty('--pos', `${pos}%`);
+        range.value = String(Math.round(pos));
         range.setAttribute('aria-valuetext', `${range.value}% ${beforeLabel}, ${100 - Number(range.value)}% ${afterLabel}`);
       };
-      range.addEventListener('input', update);
+      range.addEventListener('input', () => update());
       update();
+
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let sweeping = 0;
+      const stopSweep = () => { cancelAnimationFrame(sweeping); sweeping = 0; };
+      ['pointerdown', 'keydown'].forEach((t) => range.addEventListener(t, stopSweep));
+
+      let current = Number(range.value);
+      range.addEventListener('input', () => { current = Number(range.value); });
+
+      // Glide the split through the stops on one smooth curve (Catmull-Rom),
+      // so it never stops dead at a turn. Used by the sweep and the chips.
+      const glide = (stops: number[], ms: number, done?: () => void) => {
+        stopSweep();
+        if (reduce) { current = stops.at(-1)!; update(current); return; }
+        const pts = [current, ...stops];
+        const n = pts.length - 1;
+        const at = (i: number) => pts[Math.max(0, Math.min(n, i))];
+        const ease = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+        const t0 = performance.now();
+        const tick = (now: number) => {
+          const t = Math.min((now - t0) / ms, 1);
+          const s = ease(t) * n;
+          const i = Math.min(Math.floor(s), n - 1);
+          const u = s - i;
+          const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+          current = 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u ** 2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3);
+          update(current);
+          sweeping = t < 1 ? requestAnimationFrame(tick) : 0;
+          if (t === 1) done?.();
+        };
+        sweeping = requestAnimationFrame(tick);
+      };
+
+      // One sweep across the changes the first time it scrolls into view
+      if (!reduce) {
+        const io = new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return;
+          io.disconnect();
+          // After the sweep, the chips glow in turn to show they're clickable
+          const hint = () => fig.querySelector('.ds-changes')?.classList.add('is-hinting');
+          setTimeout(() => { if (fig.dataset.mode === 'compare') glide([8, 34, 18], 3000, hint); }, 300);
+        }, { threshold: 0.6 });
+        io.observe(stage);
+      }
+
+      // Change chips: spotlight the region and move the split through it
+      const focus = fig.querySelector<HTMLElement>('.ds-focus');
+      const note = fig.querySelector<HTMLElement>('.ds-note');
+      const chips = fig.querySelectorAll<HTMLButtonElement>('.ds-chip');
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const on = chip.getAttribute('aria-pressed') !== 'true';
+          chips.forEach((c) => c.setAttribute('aria-pressed', String(on && c === chip)));
+          if (note) note.textContent = on ? `${chip.textContent!.trim()}: ${chip.dataset.note}` : '';
+          if (!focus) return;
+          if (!on) { focus.classList.remove('is-on'); return; }
+          const [l, t, w, h] = chip.dataset.box!.split(',');
+          Object.assign(focus.style, { left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` });
+          focus.classList.add('is-on');
+          if (fig.dataset.mode === 'compare') glide([Number(chip.dataset.pos)], 700);
+        });
+      });
 
       const buttons = fig.querySelectorAll<HTMLButtonElement>('[data-mode-btn]');
       buttons.forEach((btn) => {
@@ -215,6 +307,89 @@ const {
     /* Hide the photos only after the diff has faded in */
     [data-mode='diff'] .ds-before,
     [data-mode='diff'] .ds-after { transition: visibility 0s 0.2s; }
+  }
+
+  /* Spotlight: outline the change and dim everything else */
+  .ds-focus {
+    position: absolute;
+    border: 2px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: 0 0 0 100vmax rgba(17, 17, 20, 0.45), 0 0 24px rgba(162, 89, 255, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .ds-focus.is-on { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ds-focus {
+      transition: opacity 0.3s, left 0.5s var(--ease-smooth), top 0.5s var(--ease-smooth),
+        width 0.5s var(--ease-smooth), height 0.5s var(--ease-smooth);
+    }
+  }
+
+  .ds-changes {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+
+  .ds-changes-label {
+    font-family: var(--font-body); font-size: 14px;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+
+  /* Styled unlike the site's static tags (sentence case, filled, icon) so
+     they read as buttons */
+  .ds-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--font-body); font-size: 14px; font-weight: 500;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 7px 14px 7px 11px;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+  .ds-chip-icon {
+    width: 14px; height: 14px;
+    fill: none; stroke: var(--accent-text); stroke-width: 1.6;
+    transition: transform 0.4s var(--ease-smooth);
+  }
+  .ds-chip:hover {
+    border-color: var(--border-accent);
+    background: var(--accent-glow);
+  }
+  .ds-chip:hover .ds-chip-icon { transform: scale(1.15); }
+  .ds-chip[aria-pressed='true'] {
+    color: var(--accent-text);
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .ds-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes chip-hint {
+      40% {
+        border-color: var(--temper-straw);
+        box-shadow: 0 0 0 3px rgba(240, 215, 140, 0.14), 0 0 18px rgba(240, 215, 140, 0.25);
+      }
+    }
+    .ds-changes.is-hinting .ds-chip:not([aria-pressed='true']) {
+      animation: chip-hint 1.1s var(--ease-smooth) calc(var(--k) * 0.16s) both;
+    }
+  }
+
+  .ds-note {
+    flex-basis: 100%;
+    min-height: 1.5em;
+    font-family: var(--font-body);
+    font-size: 14px;
+    color: var(--text-muted);
   }
 
   .ds-caption {

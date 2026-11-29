@@ -70,13 +70,21 @@ const projects = sorted.filter(p => !p.data.placeholder);
 
     reorder();
     revealFromOrigin();
+    revealOnScroll();
   }
-
-  initGrid();
-  document.addEventListener('astro:after-swap', initGrid);
 
   // One listener for the session, not one per navigation.
   window.addEventListener('resize', () => reorder());
+
+  // Cursor position for the card glow (ProjectCard.astro)
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const card = (e.target as Element).closest?.<HTMLElement>('.grid .card');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    card.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, { passive: true });
 
   // Only the clicked card morphs. Naming every card puts all covers above
   // the page during the transition, hiding their text until it ends.
@@ -104,6 +112,45 @@ const projects = sorted.filter(p => !p.data.placeholder);
     e.newDocument.documentElement.dataset.returnFrom = slug;
   });
 
+  // Cards rise in when they enter from below. Time-based (not scroll-linked)
+  // so it reads the same at any scroll speed. A card that leaves through the
+  // bottom re-arms, so scrolling down replays it; scrolling up never does.
+  let revealObserver: IntersectionObserver | undefined;
+  let rearmObserver: IntersectionObserver | undefined;
+  function revealOnScroll() {
+    revealObserver?.disconnect();
+    rearmObserver?.disconnect();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.grid .card'));
+    if (!cards.length) return;
+    cards
+      .filter((card) => card.getBoundingClientRect().top > window.innerHeight * 0.92)
+      .forEach((card) => card.classList.add('reveal-pending'));
+    revealObserver = new IntersectionObserver((entries) => {
+      // Cards entering together stagger left to right, top to bottom
+      entries
+        .filter((e) => e.isIntersecting && e.target.classList.contains('reveal-pending'))
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
+        .forEach((e, i) => {
+          const card = e.target as HTMLElement;
+          card.style.setProperty('--rise-delay', `${i * 0.1}s`);
+          card.classList.replace('reveal-pending', 'revealing');
+        });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    // Re-arm only once fully out of view below, so nothing vanishes on screen
+    rearmObserver = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting || e.boundingClientRect.top < (e.rootBounds?.bottom ?? innerHeight)) return;
+        e.target.classList.remove('revealing');
+        e.target.classList.add('reveal-pending');
+      });
+    });
+    cards.forEach((card) => {
+      revealObserver!.observe(card);
+      rearmObserver!.observe(card);
+    });
+  }
+
   // Bring the card you came from into view (only if it isn't already), then
   // stagger the text fade by on-screen distance from it.
   function revealFromOrigin() {
@@ -124,6 +171,10 @@ const projects = sorted.filter(p => !p.data.placeholder);
       .sort((a, b) => a.d - b.d)
       .forEach(({ card }, i) => card.style.setProperty('--reveal-i', String(i)));
   }
+
+  // Last, so every helper above is initialized before the first run
+  initGrid();
+  document.addEventListener('astro:after-swap', initGrid);
 </script>
 
 <style>

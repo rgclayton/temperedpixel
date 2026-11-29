@@ -28,6 +28,10 @@
   --border-accent:      rgba(162, 89, 255, 0.2);
   --border-placeholder: #242430;
 
+  /* Steel tempering colors, coolest to hottest (straw, bronze, then --accent) */
+  --temper-straw:  #f0d78c;
+  --temper-bronze: #c98a4b;
+
   /* iOS-style deceleration: fast start, long soft settle */
   --ease-smooth:  cubic-bezier(0.32, 0.72, 0, 1);
 
