@@ -25,9 +25,9 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
       <p>
         Most visual regressions aren't dramatic. A spacing token shifts, a heading grows a couple of
         pixels, a link picks up the wrong color, and the change rides through code review because
-        nobody opened that page at that width. I've been building a small visual-regression tool for
-        the C2 blocks I work on in Milo: it screenshots each example page on stage and on a branch,
-        compares them pixel by pixel, and reports what moved. This is the viewer I wanted for its output.
+        nobody opened that page at that width. So I've been building a small visual-regression tool:
+        it screenshots the same pages on staging and on a feature branch's preview, compares them
+        pixel by pixel, and reports what moved. This is the viewer I wanted for its output.
       </p>
     </div>
 
@@ -38,9 +38,9 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
         diff="/studio/diff-slider/diff.webp"
         width={800}
         height={286}
-        alt="Base Card block showing the bottom of the card image, a 'Create a story' heading, body copy and a 'Browse authoring guides' link."
-        beforeLabel="Stage"
-        afterLabel="Branch"
+        alt="A card component showing the bottom of the card image, a 'Create a story' heading, body copy and a 'Browse authoring guides' link."
+        beforeLabel="Staging"
+        afterLabel="Feature branch"
         changes={[
           { label: 'Spacing', note: '16px more padding above the text pushes everything down.', box: [2.5, 49, 95, 13.3], pos: 14 },
           { label: 'Heading', note: 'Slightly larger than the design.', box: [3.5, 54, 20, 19], pos: 13 },
@@ -54,7 +54,7 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
     <div class="prose">
       <h2>What changed</h2>
       <p>
-        This is a staged regression on the public Base Card example page: 16px more padding above the
+        This is a deliberate regression I introduced on a card component's example page: 16px more padding above the
         text, a slightly larger heading, and a blue link where black was intended. The tool flagged
         <strong>3,067 changed pixels</strong> and a <strong>24px height change</strong>. Any one of
         those on its own is easy to miss by eye. Slide across the text and none of them are.
@@ -73,10 +73,11 @@ const tags = ['Playwright', 'pixelmatch', 'Visual regression', 'Accessibility', 
       <p>
         Playwright loads each page in a fresh browser context, then stabilizes it before capturing:
         animations frozen, lazy images forced to load and decode, videos paused and masked, and a wait
-        for the DOM to go quiet. Getting stage compared against itself to report zero changes took far
-        more work than the diffing did. pixelmatch compares the two screenshots, and a small
-        shift-tolerant filter drops edge noise from images landing on fractional pixel positions while
-        still catching a thin line that disappears.
+        for the DOM to go quiet. The hardest part wasn't the diffing; it was getting staging compared
+        against <em>itself</em> to report zero changes. Any leftover noise there becomes a false alarm
+        on every run. pixelmatch compares the two screenshots, and a small filter of my own ignores the
+        faint edge shimmer that appears when an image lands half a pixel off, while still catching a
+        thin line that disappears.
       </p>
       <p>
         The slider itself is a native range input layered invisibly over two stacked images, with
