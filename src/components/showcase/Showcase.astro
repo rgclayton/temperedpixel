@@ -1,0 +1,76 @@
+---
+// Project screenshot showcase (lab direction D, "Hybrid"): Inspector plates
+// with every note listed beside the image, and a browser-framed pan for tall
+// full-page captures. Built from a project's `gallery` frontmatter.
+import type { CollectionEntry } from 'astro:content';
+import InspectorPlate from './InspectorPlate.astro';
+import InspectorScroll from './InspectorScroll.astro';
+import ShotLightbox from './ShotLightbox.astro';
+import type { Rect, Shot } from './shot';
+
+type Item = NonNullable<CollectionEntry<'projects'>['data']['gallery']>[number];
+
+interface Props {
+  items: Item[];
+  /** Plate header and Enlarge label prefix, e.g. "Otto" */
+  product: string;
+}
+
+const { items, product } = Astro.props;
+
+const toShot = (g: Item): Shot => {
+  const { mobileCrop: c, scroll, ...rest } = g;
+  const { width: w, height: h } = g.src;
+  const mobileRect: Rect | undefined = g.mobile && c
+    ? [(c[0] / w) * 100, (c[1] / h) * 100, (c[2] / w) * 100, (c[3] / h) * 100]
+    : undefined;
+  return { ...rest, mobileRect, layout: scroll ? 'scroll' : 'lead', chrome: scroll ? 'browser' : 'none' };
+};
+
+// Consecutive plates share one lightbox group; scroll shots carry their own
+const runs: { scroll: boolean; shots: { shot: Shot; no: number }[] }[] = [];
+items.forEach((g, i) => {
+  const last = runs.at(-1);
+  const entry = { shot: toShot(g), no: i + 1 };
+  if (!g.scroll && last && !last.scroll) last.shots.push(entry);
+  else runs.push({ scroll: g.scroll, shots: [entry] });
+});
+---
+
+<section class="showcase" aria-labelledby="showcase-h">
+  <h2 id="showcase-h" class="showcase-h2">Screenshots</h2>
+  <div class="sc-runs">
+    {runs.map((run) => run.scroll
+      ? run.shots.map(({ shot, no }) => (
+          <InspectorScroll shot={shot} no={no} id={`shot-${no}`} plate={`${product} / ${shot.title}`} layout="list" chrome="browser" />
+        ))
+      : (
+        <div class="sc-plates" data-shot-group>
+          {run.shots.map(({ shot, no }) => (
+            <InspectorPlate shot={shot} no={no} id={`shot-${no}`} product={product} layout="list" />
+          ))}
+        </div>
+      ))}
+  </div>
+</section>
+<ShotLightbox />
+
+<style>
+  .showcase { margin-top: 24px; }
+
+  .showcase-h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--text);
+    margin: 48px 0 16px;
+  }
+
+  .sc-runs,
+  .sc-plates { display: flex; flex-direction: column; gap: 72px; }
+
+  @media (max-width: 1099px) {
+    .sc-runs,
+    .sc-plates { gap: 56px; }
+  }
+</style>

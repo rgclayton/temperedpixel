@@ -12,6 +12,44 @@ order: 6
 size: tall
 tabletSize: normal
 image: /projects/otto/cover/otto-cover.png
+gallery:
+  - src: ../../assets/projects/otto/otto-today.png
+    mobile: ../../assets/projects/otto/otto-today-mobile.png
+    mobileCrop: [80, 80, 1280, 1280]
+    alt: "Otto's Today view: a capacity bar, view tabs and a list of task cards"
+    title: Today
+    caption: "The one question Otto answers each morning: what needs me now."
+    callouts:
+      - { x: 30, y: 9.3, label: Capacity, note: "Meeting and task hours against a daily ceiling, in real hours.", box: [2.5, 6.4, 26, 5.8] }
+      - { x: 53, y: 15.7, mobileAt: [5.8, 20.8], label: Views, note: "Tasks, follow-ups and review kept as separate views on purpose.", box: [2.5, 13.4, 49, 4.6] }
+      - { x: 10.5, y: 49, label: Source line, note: "Each item keeps a trace of where it was captured.", box: [12, 47.2, 22, 5] }
+  - src: ../../assets/projects/otto/otto-thisweek.png
+    mobile: ../../assets/projects/otto/otto-thisweek-mobile.png
+    mobileCrop: [240, 560, 1360, 1200]
+    alt: "Otto's This week view: five day columns, each with a load bar and task cards"
+    title: This week
+    caption: "The week split by day, with each day's load visible at a glance."
+    callouts:
+      - { x: 8.5, y: 33.5, mobileAt: [18.8, 39.8], label: Day load, note: "A per-day bar, so an overloaded Tuesday is obvious before it happens.", box: [9.5, 31.6, 81, 4.4] }
+  - src: ../../assets/projects/otto/otto-weekly-review.png
+    mobile: ../../assets/projects/otto/otto-weekly-review-mobile.png
+    mobileCrop: [1600, 0, 1120, 1440]
+    alt: "The Weekly review panel: closed items, items needing attention, follow-ups owed and meeting load"
+    title: Weekly review
+    caption: "A step back: what closed, what's aging, and who's still waiting."
+    callouts:
+      - { x: 59, y: 14, mobileAt: [93.8, 14.2], label: Closed, note: "Finished work stays visible for the review.", box: [60, 12.8, 39, 20.6] }
+      - { x: 59, y: 37, mobileAt: [93.8, 37.1], label: Aging, note: "Items open five or more days are flagged by age.", box: [60, 35.6, 39, 16] }
+      - { x: 59, y: 55.5, mobileAt: [93.8, 55.5], label: Still owed, note: "Follow-ups stay listed until the person waiting has an answer.", box: [60, 54, 39, 19] }
+  - src: ../../assets/projects/otto/otto-about.png
+    mobile: ../../assets/projects/otto/otto-about-mobile.png
+    mobileCrop: [1600, 0, 1120, 1440]
+    alt: "The About Otto panel: what Otto is, getting-started steps and a troubleshooting note"
+    title: About
+    caption: How Otto works, written into the app itself.
+    callouts:
+      - { x: 59, y: 25.5, mobileAt: [93.8, 25.5], label: Getting started, note: "Onboarding lives in the app as four short steps.", box: [60, 24, 39, 16.5] }
+      - { x: 59, y: 61.7, mobileAt: [93.8, 61.7], label: Feature list, note: "Shows new users every feature they have access to.", box: [60, 60.4, 39, 36] }
 ---
 
 ## Overview

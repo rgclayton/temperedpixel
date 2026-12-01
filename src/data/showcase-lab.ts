@@ -1,6 +1,5 @@
 // Shared fixtures for the /studio/showcase-* lab pages. Shape mirrors the
 // planned `gallery` frontmatter so the winner can move into content later.
-import type { ImageMetadata } from 'astro';
 import ottoToday from '../assets/projects/otto/otto-today.png';
 import ottoTodayM from '../assets/projects/otto/otto-today-mobile.png';
 import ottoWeek from '../assets/projects/otto/otto-thisweek.png';
@@ -11,37 +10,8 @@ import ottoAbout from '../assets/projects/otto/otto-about.png';
 import ottoAboutM from '../assets/projects/otto/otto-about-mobile.png';
 import adobeHome from '../assets/projects/adobe-site-redesign/adobe-homepage.webp';
 
-export type Rect = [number, number, number, number];
-
-export interface Callout {
-  /** Marker centre, % of the full image (for scroll shots, y is the chapter point) */
-  x: number;
-  y: number;
-  label: string;
-  note: string;
-  /** Spotlight box [left, top, width, height] in % of the full image */
-  box?: Rect;
-  /** false = note/chapter only, no in-image marker */
-  marker?: boolean;
-  /** Marker centre for the phone crop, % of the full image (when x/y falls outside it) */
-  mobileAt?: [number, number];
-}
-
-export interface Shot {
-  src: ImageMetadata;
-  /** Art-directed phone crop (≤640px) */
-  mobile?: ImageMetadata;
-  /** Where the crop sits in the full image, % [left, top, width, height] */
-  mobileRect?: Rect;
-  alt: string;
-  title: string;
-  caption: string;
-  layout: 'lead' | 'pair' | 'wide' | 'scroll';
-  align?: 'start' | 'end';
-  chrome?: 'none' | 'browser';
-  url?: string;
-  callouts: Callout[];
-}
+export { toCrop, type Callout, type Rect, type Shot } from '../components/showcase/shot';
+import type { Rect, Shot } from '../components/showcase/shot';
 
 // Crops were cut in CSS px from the 1360×960 capture
 const rect = (x: number, y: number, w: number, h: number): Rect =>
@@ -83,7 +53,7 @@ export const otto: Shot[] = [
     ],
   },
   {
-    src: ottoAbout, mobile: ottoAboutM, mobileRect: rect(800, 0, 560, 620),
+    src: ottoAbout, mobile: ottoAboutM, mobileRect: rect(800, 0, 560, 720),
     alt: 'The About Otto panel: what Otto is, getting-started steps and a troubleshooting note',
     title: 'About',
     caption: 'How Otto works, written into the app itself.',
@@ -91,7 +61,7 @@ export const otto: Shot[] = [
     align: 'end',
     callouts: [
       { x: 59, y: 25.5, mobileAt: [93.8, 25.5], label: 'Getting started', note: 'Onboarding lives in the app as four short steps.', box: [60, 24, 39, 16.5] },
-      { x: 59, y: 43, mobileAt: [93.8, 43.6], label: 'Looks broken?', note: "Explains the two behaviours that look like bugs but aren't.", box: [60, 41.6, 39, 12] },
+      { x: 59, y: 61.7, mobileAt: [93.8, 61.7], label: 'Feature list', note: 'Shows new users every feature they have access to.', box: [60, 60.4, 39, 36] },
     ],
   },
 ];
@@ -114,14 +84,6 @@ export const adobe: Shot = {
     { x: 50, y: 77.5, label: 'Product grid', note: 'One grid pattern reused across many product tiles.', box: [0, 73.2, 100, 8.6], marker: false },
   ],
 };
-
-/** Map a full-image % point into a crop's % space; null when it falls outside */
-export function toCrop(x: number, y: number, r?: Rect) {
-  if (!r) return { x, y };
-  const cx = ((x - r[0]) / r[2]) * 100;
-  const cy = ((y - r[1]) / r[3]) * 100;
-  return cx < 4 || cx > 96 || cy < 4 || cy > 96 ? null : { x: cx, y: cy };
-}
 
 export const labPages = [
   { id: 'a', path: '/studio/showcase-a', name: 'A. Broadsheet' },

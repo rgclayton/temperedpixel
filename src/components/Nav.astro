@@ -77,7 +77,8 @@ function isActive(href: string, current: string): boolean {
   }
 
   nav.scrolled {
-    background: rgba(17, 17, 20, 0.88);
+    /* Follows the theme; matches the old dark value */
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     box-shadow: inset 0 -1px 0 var(--border);

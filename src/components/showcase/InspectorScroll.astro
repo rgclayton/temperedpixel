@@ -4,7 +4,7 @@
 // rail of chapter chips that glide the page to each chapter.
 import ScrollShot from './ScrollShot.astro';
 import InspectorRail from './InspectorRail.astro';
-import type { Shot } from '../../data/showcase-lab';
+import type { Shot } from './shot';
 
 interface Props {
   shot: Shot;
@@ -27,7 +27,7 @@ const { src } = shot;
       {chrome === 'browser' ? (
         <div class="is-browser" slot="chrome" aria-hidden="true">
           <span class="is-dots"><i></i><i></i><i></i></span>
-          <span class="is-url">{shot.url ?? 'adobe.com'}</span>
+          <span class="is-url">{shot.url}</span>
           <span class="is-prog"></span>
         </div>
       ) : (
@@ -59,130 +59,133 @@ const { src } = shot;
   import { initScrollPan, reducedMotion, type ScrollPan } from '../../utils/showcase';
 
   let ac: AbortController | null = null;
-  let clear: (() => void) | null = null;
+  const clears = new Set<() => void>();
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !(e.target as Element).closest?.('dialog')) clear?.();
+    if (e.key === 'Escape' && !(e.target as Element).closest?.('dialog')) clears.forEach((c) => c());
   });
 
   onPageReady(() => {
     ac?.abort();
-    clear = null;
-    const root = document.querySelector<HTMLElement>('[data-ip-scroll]');
-    if (!root) return;
+    clears.clear();
+    const roots = document.querySelectorAll<HTMLElement>('[data-ip-scroll]');
+    if (!roots.length) return;
     ac = new AbortController();
     const { signal } = ac;
-    root.classList.add('is-js');
-    const track = root.querySelector<HTMLElement>('[data-pan-track]')!;
-    const frame = track.querySelector<HTMLElement>('[data-pan-frame]')!;
-    const layer = track.querySelector<HTMLElement>('[data-pan-img]')!;
-    const spot = root.querySelector<HTMLElement>('.is-spot')!;
-    const note = root.querySelector<HTMLElement>('.ds-note');
-    const cap = root.querySelector<HTMLElement>('.is-cap');
-    const expand = root.querySelector<HTMLButtonElement>('.ss-expand');
-    const chips = [...root.querySelectorAll<HTMLButtonElement>('.ds-chip')];
-    const ys = chips.map((c) => Number(c.dataset.y));
-    let cur = -1;
-    let spotOn = false;
-    let gliding = 0;
-    let fade = 0;
 
-    // Cross-fade between chapters (no independent glide: the image is already moving)
-    const showSpot = () => {
-      clearTimeout(fade);
-      spot.classList.remove('is-on');
-      if (!spotOn || cur < 0) return;
-      const go = () => {
-        const [l, t, w, h] = chips[cur].dataset.box!.split(',');
-        Object.assign(spot.style, { left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` });
-        spot.classList.add('is-on');
+    roots.forEach((root) => {
+      root.classList.add('is-js');
+      const track = root.querySelector<HTMLElement>('[data-pan-track]')!;
+      const frame = track.querySelector<HTMLElement>('[data-pan-frame]')!;
+      const layer = track.querySelector<HTMLElement>('[data-pan-img]')!;
+      const spot = root.querySelector<HTMLElement>('.is-spot')!;
+      const note = root.querySelector<HTMLElement>('.ds-note');
+      const cap = root.querySelector<HTMLElement>('.is-cap');
+      const expand = root.querySelector<HTMLButtonElement>('.ss-expand');
+      const chips = [...root.querySelectorAll<HTMLButtonElement>('.ds-chip')];
+      const ys = chips.map((c) => Number(c.dataset.y));
+      let cur = -1;
+      let spotOn = false;
+      let gliding = 0;
+      let fade = 0;
+
+      // Cross-fade between chapters (no independent glide: the image is already moving)
+      const showSpot = () => {
+        clearTimeout(fade);
+        spot.classList.remove('is-on');
+        if (!spotOn || cur < 0) return;
+        const go = () => {
+          const [l, t, w, h] = chips[cur].dataset.box!.split(',');
+          Object.assign(spot.style, { left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` });
+          spot.classList.add('is-on');
+        };
+        if (reducedMotion()) go(); else fade = window.setTimeout(go, 125);
       };
-      if (reducedMotion()) go(); else fade = window.setTimeout(go, 125);
-    };
 
-    const setCur = (i: number, force = false) => {
-      if (i === cur && !force) return;
-      cur = i;
-      chips.forEach((c, k) => (k === i ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current')));
-      if (note) note.textContent = `${chips[i].dataset.label}: ${chips[i].dataset.note}`;
-      if (cap) {
-        cap.querySelector('.is-cap-n')!.textContent = String(i + 1);
-        cap.querySelector('.is-cap-label')!.textContent = chips[i].dataset.label!;
-        cap.querySelector('.is-cap-note')!.textContent = chips[i].dataset.note!;
-      }
-      showSpot();
-    };
+      const setCur = (i: number, force = false) => {
+        if (i === cur && !force) return;
+        cur = i;
+        chips.forEach((c, k) => (k === i ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current')));
+        if (note) note.textContent = `${chips[i].dataset.label}: ${chips[i].dataset.note}`;
+        if (cap) {
+          cap.querySelector('.is-cap-n')!.textContent = String(i + 1);
+          cap.querySelector('.is-cap-label')!.textContent = chips[i].dataset.label!;
+          cap.querySelector('.is-cap-note')!.textContent = chips[i].dataset.note!;
+        }
+        showSpot();
+      };
 
-    // Static fallback: the chapter whose point is nearest the viewport centre
-    const staticAt = () => {
-      const r = layer.getBoundingClientRect();
-      const mid = innerHeight / 2 - r.top;
-      let best = 0;
-      ys.forEach((y, i) => { if ((y / 100) * r.height <= mid + 1) best = i; });
-      return best;
-    };
-
-    let pan: ScrollPan | null = null;
-    const sync = () => { if (!gliding && pan) setCur(pan.live() ? pan.chapterAt(ys) : staticAt()); };
-    pan = initScrollPan(track, sync);
-    setCur(0);
-
-    const map = () => root.style.setProperty('--mm-h', `${Math.min(100, (frame.clientHeight / Math.max(1, layer.offsetHeight)) * 100)}%`);
-    map();
-    let raf = 0;
-    addEventListener('resize', map, { passive: true, signal });
-    addEventListener('scroll', () => {
-      if (!root.isConnected) return ac?.abort();
-      if (!pan!.live() && !raf) raf = requestAnimationFrame(() => { raf = 0; sync(); });
-    }, { passive: true, signal });
-
-    const stop = new Set<() => void>();
-    const cancel = () => { cancelAnimationFrame(gliding); gliding = 0; stop.forEach((f) => f()); stop.clear(); };
-
-    const glide = (i: number) => {
-      cancel();
-      let target: number;
-      if (pan!.live()) target = pan!.scrollYFor(ys[i]);
-      else {
-        // Uncrop first so the chapter exists on the page
-        if (expand && expand.getAttribute('aria-expanded') !== 'true') expand.click();
+      // Static fallback: the chapter whose point is nearest the viewport centre
+      const staticAt = () => {
         const r = layer.getBoundingClientRect();
-        target = r.top + scrollY + (ys[i] / 100) * r.height - innerHeight / 3;
-      }
-      target = Math.max(0, Math.min(target, document.documentElement.scrollHeight - innerHeight));
-      if (reducedMotion() || !pan!.live()) { scrollTo({ top: target, behavior: 'instant' }); return; }
-
-      // Long trips jump-cut to within a viewport, then glide (≤700ms)
-      let from = scrollY;
-      if (Math.abs(target - from) > innerHeight) {
-        from = target - Math.sign(target - from) * innerHeight;
-        scrollTo({ top: from, behavior: 'instant' });
-      }
-      const d = target - from;
-      const ms = Math.min(700, Math.max(300, Math.abs(d)));
-      const ease = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
-      const t0 = performance.now();
-      const tick = (now: number) => {
-        const t = Math.min((now - t0) / ms, 1);
-        scrollTo({ top: from + d * ease(t), behavior: 'instant' });
-        if (t < 1) gliding = requestAnimationFrame(tick);
-        else { cancel(); setCur(i); }
+        const mid = innerHeight / 2 - r.top;
+        let best = 0;
+        ys.forEach((y, i) => { if ((y / 100) * r.height <= mid + 1) best = i; });
+        return best;
       };
-      // Any user input takes over the scroll
-      const gc = new AbortController();
-      stop.add(() => gc.abort());
-      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((t) => addEventListener(t, cancel, { passive: true, once: true, signal: gc.signal }));
-      gliding = requestAnimationFrame(tick);
-    };
 
-    chips.forEach((chip, i) => chip.addEventListener('click', () => {
-      spotOn = true;
-      setCur(i, true);
-      glide(i);
-    }));
+      let pan: ScrollPan | null = null;
+      const sync = () => { if (!gliding && pan) setCur(pan.live() ? pan.chapterAt(ys) : staticAt()); };
+      pan = initScrollPan(track, sync);
+      setCur(0);
 
-    clear = () => { spotOn = false; showSpot(); };
-    signal.addEventListener('abort', cancel);
+      const map = () => root.style.setProperty('--mm-h', `${Math.min(100, (frame.clientHeight / Math.max(1, layer.offsetHeight)) * 100)}%`);
+      map();
+      let raf = 0;
+      addEventListener('resize', map, { passive: true, signal });
+      addEventListener('scroll', () => {
+        if (!root.isConnected) return ac?.abort();
+        if (!pan!.live() && !raf) raf = requestAnimationFrame(() => { raf = 0; sync(); });
+      }, { passive: true, signal });
+
+      const stop = new Set<() => void>();
+      const cancel = () => { cancelAnimationFrame(gliding); gliding = 0; stop.forEach((f) => f()); stop.clear(); };
+
+      const glide = (i: number) => {
+        cancel();
+        let target: number;
+        if (pan!.live()) target = pan!.scrollYFor(ys[i]);
+        else {
+          // Uncrop first so the chapter exists on the page
+          if (expand && expand.getAttribute('aria-expanded') !== 'true') expand.click();
+          const r = layer.getBoundingClientRect();
+          target = r.top + scrollY + (ys[i] / 100) * r.height - innerHeight / 3;
+        }
+        target = Math.max(0, Math.min(target, document.documentElement.scrollHeight - innerHeight));
+        if (reducedMotion() || !pan!.live()) { scrollTo({ top: target, behavior: 'instant' }); return; }
+
+        // Long trips jump-cut to within a viewport, then glide (≤700ms)
+        let from = scrollY;
+        if (Math.abs(target - from) > innerHeight) {
+          from = target - Math.sign(target - from) * innerHeight;
+          scrollTo({ top: from, behavior: 'instant' });
+        }
+        const d = target - from;
+        const ms = Math.min(700, Math.max(300, Math.abs(d)));
+        const ease = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+        const t0 = performance.now();
+        const tick = (now: number) => {
+          const t = Math.min((now - t0) / ms, 1);
+          scrollTo({ top: from + d * ease(t), behavior: 'instant' });
+          if (t < 1) gliding = requestAnimationFrame(tick);
+          else { cancel(); setCur(i); }
+        };
+        // Any user input takes over the scroll
+        const gc = new AbortController();
+        stop.add(() => gc.abort());
+        ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((t) => addEventListener(t, cancel, { passive: true, once: true, signal: gc.signal }));
+        gliding = requestAnimationFrame(tick);
+      };
+
+      chips.forEach((chip, i) => chip.addEventListener('click', () => {
+        spotOn = true;
+        setCur(i, true);
+        glide(i);
+      }));
+
+      clears.add(() => { spotOn = false; showSpot(); });
+      signal.addEventListener('abort', cancel);
+    });
   });
 </script>
 

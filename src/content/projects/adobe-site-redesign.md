@@ -11,6 +11,21 @@ order: 1
 size: wide
 tabletSize: normal
 image: /projects/adobe-site-redesign/cover/adobe-homepage.png
+gallery:
+  - src: ../../assets/projects/adobe-site-redesign/adobe-homepage.webp
+    alt: Full-length screenshot of the redesigned Adobe.com homepage
+    title: Adobe.com homepage
+    caption: "The redesign's first surface: new type, colour and tokens across shared components."
+    scroll: true
+    url: adobe.com
+    callouts:
+      - { x: 50, y: 6, label: Hero, note: "A redesigned hero on the new type scale and colour tokens.", box: [0, 0, 100, 12], marker: false }
+      - { x: 50, y: 17, label: Card rail, note: "Shared card components with consistent responsive behaviour.", box: [0, 12.2, 100, 10.3], marker: false }
+      - { x: 50, y: 33, label: Feature media, note: "Large media blocks, where performance and text alternatives both matter.", box: [0, 22.7, 100, 21.6], marker: false }
+      - { x: 50, y: 50.5, label: Carousel, note: "Motion that respects reduced-motion preferences.", box: [0, 45, 100, 11.2], marker: false }
+      - { x: 50, y: 58.5, label: News, note: "Editorial story cards built on the same shared card styles.", box: [0, 57, 100, 3.5], marker: false }
+      - { x: 50, y: 67, label: Tools, note: "A media-led section introducing the product tiles below it.", box: [0, 61.6, 100, 11], marker: false }
+      - { x: 50, y: 77.5, label: Product grid, note: "One grid pattern reused across many product tiles.", box: [0, 73.2, 100, 8.6], marker: false }
 ---
 
 ## Overview
@@ -54,7 +69,3 @@ My role spanned the full pipeline — sitting with the design team to work throu
 ## What I learned
 
 A redesign this large runs on horizontal decisions that don't belong to any single page team — shared systems, accessibility standards, and performance priorities. Being useful meant stepping into that gap deliberately, and absorbing enough ambiguity that other people weren't stuck waiting on a decision.
-
-## Screenshots
-
-![Adobe.com homepage](/projects/adobe-site-redesign/adobe-homepage.png)

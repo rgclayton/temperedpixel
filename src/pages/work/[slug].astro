@@ -2,6 +2,7 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Lightbox from '../../components/Lightbox.astro';
+import Showcase from '../../components/showcase/Showcase.astro';
 
 export async function getStaticPaths() {
   // Placeholders get no page until they have real content.
@@ -18,7 +19,9 @@ interface Props {
 
 const { project } = Astro.props;
 const { Content } = await render(project);
-const { title, type, summary, year, role, tags, github, live, image } = project.data;
+const { title, type, summary, year, role, tags, github, live, image, gallery } = project.data;
+// The prose lightbox only loads when the markdown has inline images
+const proseImages = /!\[|<img\b/.test(project.body ?? '');
 
 // Next project navigation — placeholders excluded so the chain wraps
 // straight to the first real project instead of dead-ending near the end.
@@ -54,6 +57,8 @@ const next = sorted[(idx + 1) % sorted.length];
       <Content />
     </div>
 
+    {gallery && gallery.length > 0 && <Showcase items={gallery} product={title} />}
+
     <div class="detail-links">
       {github && <a href={github} class="detail-link" target="_blank" rel="noopener noreferrer">GitHub →<span class="visually-hidden"> (opens in new tab)</span></a>}
       {live   && <a href={live}   class="detail-link" target="_blank" rel="noopener noreferrer">Live site →<span class="visually-hidden"> (opens in new tab)</span></a>}
@@ -70,7 +75,7 @@ const next = sorted[(idx + 1) % sorted.length];
     )}
 
   </article>
-  <Lightbox />
+  {proseImages && <Lightbox />}
 </Base>
 
 <script>
@@ -98,18 +103,30 @@ const next = sorted[(idx + 1) % sorted.length];
 </script>
 
 <style>
-  /* Reading column, with the cover and next tile running wider */
+  /* Reading column; the showcase breaks out to 1120px and the next tile to --measure-wide */
   .detail {
+    --wide-max: 1120px;
     display: grid;
-    grid-template-columns: minmax(0, var(--measure));
-    justify-content: center;
-    padding: 120px var(--gutter) 80px;
+    grid-template-columns:
+      [full-start] minmax(var(--gutter), 1fr)
+      [wide-start] minmax(0, calc((var(--wide-max) - var(--measure)) / 2))
+      /* The text column fills first; the wide side tracks give way */
+      [content-start] minmax(min(var(--measure), 100% - 2 * var(--gutter)), var(--measure)) [content-end]
+      minmax(0, calc((var(--wide-max) - var(--measure)) / 2)) [wide-end]
+      minmax(var(--gutter), 1fr) [full-end];
+    padding: 120px 0 80px;
   }
+
+  .detail > :global(*) { grid-column: content; }
+  .detail > :global(.showcase) { grid-column: wide; }
+  /* Absolutely positioned, so it sizes to its grid area */
+  .detail > .cover-glow { grid-column: full; }
 
   .back { justify-self: start; }
 
   .next-project {
-    width: min(var(--measure-wide), 100vw - 2 * var(--gutter));
+    grid-column: wide !important;
+    width: min(var(--measure-wide), 100%);
     justify-self: center;
   }
 
