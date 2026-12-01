@@ -1,0 +1,440 @@
+---
+// Broadsheet figure: a screenshot with a mono figure number, Lora caption and
+// an always-visible numbered note list. In-image markers are decorative; the
+// optional spotlight is driven from buttons in the note list.
+import ShotPicture from './ShotPicture.astro';
+import { toCrop, type Shot, type Rect } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  n: number;
+  kind: 'lead' | 'pair' | 'end';
+  stagger?: boolean;
+  sizes: string;
+}
+
+const { shot, n, kind, stagger, sizes } = Astro.props;
+const num = `Fig. ${String(n).padStart(2, '0')}`;
+const id = `bs-fig-${n}`;
+
+/** Box in crop % space, clamped; null when it misses the crop */
+function boxToCrop(b: Rect, r?: Rect): Rect | null {
+  if (!r) return b;
+  const l = Math.max(0, ((b[0] - r[0]) / r[2]) * 100);
+  const t = Math.max(0, ((b[1] - r[1]) / r[3]) * 100);
+  const rgt = Math.min(100, ((b[0] + b[2] - r[0]) / r[2]) * 100);
+  const btm = Math.min(100, ((b[1] + b[3] - r[1]) / r[3]) * 100);
+  return rgt - l < 4 || btm - t < 4 ? null : [l, t, rgt - l, btm - t];
+}
+
+const fmt = (v: number) => v.toFixed(2);
+const notes = shot.callouts.map((c, i) => {
+  const m = toCrop(c.x, c.y, shot.mobileRect);
+  const mb = c.box ? boxToCrop(c.box, shot.mobileRect) : null;
+  return {
+    ...c,
+    i: i + 1,
+    markStyle: `--x:${fmt(c.x)}%;--y:${fmt(c.y)}%;` + (m ? `--mx:${fmt(m.x)}%;--my:${fmt(m.y)}%;` : ''),
+    box: c.box?.map(fmt).join(','),
+    mbox: mb?.map(fmt).join(','),
+    onMobile: !!m,
+  };
+});
+---
+
+<figure
+  class:list={['bs-fig', `bs-fig--${kind}`, { 'bs-fig--stagger': stagger }]}
+  id={id}
+  data-shot
+  data-bs-fig
+  data-title={shot.title}
+  data-caption={shot.caption}
+  aria-labelledby={`${id}-h ${id}-l`}
+>
+  <div class="bs-media">
+    <ShotPicture src={shot.src} mobile={shot.mobile} alt={shot.alt} sizes={sizes} />
+    <span class="bs-spot" aria-hidden="true"></span>
+    <button type="button" class="bs-enlarge" data-enlarge aria-label={`Enlarge: Otto, ${shot.title}`}>
+      <span class="bs-enlarge-tag" aria-hidden="true">Enlarge</span>
+    </button>
+    {notes.filter((c) => c.marker !== false).map((c) => (
+      <span class:list={['bs-mark', { 'bs-mark--no-m': !c.onMobile }]} style={c.markStyle} data-i={c.i} aria-hidden="true">{c.i}</span>
+    ))}
+  </div>
+
+  <figcaption class="bs-cap">
+    <span class="bs-cap-head" id={`${id}-h`}>
+      <span class="bs-rule" aria-hidden="true"></span>
+      <span class="bs-num">{num}</span>
+      <span class="bs-title">{shot.title}</span>
+    </span>
+    <span class="bs-line" id={`${id}-l`}>{shot.caption}</span>
+    {notes.length > 0 && (
+      <ol class="bs-notes" aria-label={`${shot.title} notes`}>
+        {notes.map((c) => (
+          <li class="bs-note" data-i={c.i}>
+            <span class="bs-key"><span class="bs-n" aria-hidden="true">{c.i}</span>{c.label}</span>
+            {c.box && (
+              <button type="button" class="bs-key bs-key-btn" aria-pressed="false" data-box={c.box} data-mbox={c.mbox} hidden>
+                <span class="bs-n" aria-hidden="true">{c.i}</span>{c.label}
+              </button>
+            )}
+            <span class="bs-note-text">{c.note}</span>
+          </li>
+        ))}
+      </ol>
+    )}
+  </figcaption>
+</figure>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { reducedMotion, onMotionChange } from '../../utils/showcase';
+
+  let io: IntersectionObserver | undefined;
+  let ac: AbortController | undefined;
+  document.addEventListener('astro:before-swap', () => { io?.disconnect(); ac?.abort(); });
+
+  const hot = (fig: Element, i: string | null) =>
+    fig.querySelectorAll<HTMLElement>('[data-i]').forEach((el) => el.classList.toggle('is-hot', el.dataset.i === i));
+
+  function spot(fig: HTMLElement, btn: HTMLButtonElement | null) {
+    const s = fig.querySelector<HTMLElement>('.bs-spot')!;
+    fig.querySelectorAll('.bs-key-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    s.classList.toggle('is-on', !!btn);
+    fig.toggleAttribute('data-spot', !!btn);
+    if (!btn) return;
+    const [l, t, w, h] = btn.dataset.box!.split(',');
+    s.style.cssText = `--l:${l}%;--t:${t}%;--w:${w}%;--h:${h}%`;
+    const m = btn.dataset.mbox?.split(',');
+    if (m) s.style.cssText += `;--ml:${m[0]}%;--mt:${m[1]}%;--mw:${m[2]}%;--mh:${m[3]}%`;
+    s.toggleAttribute('data-no-m', !m);
+  }
+
+  onPageReady(() => {
+    const figs = document.querySelectorAll<HTMLElement>('[data-bs-fig]');
+    if (!figs.length) return;
+    ac = new AbortController();
+    const { signal } = ac;
+
+    figs.forEach((fig) => {
+      // Cross-highlight marker and note (mouse, touch and focus)
+      fig.addEventListener('pointerover', (e) => {
+        const el = (e.target as Element).closest<HTMLElement>('[data-i]');
+        hot(fig, el?.dataset.i ?? null);
+      }, { signal });
+      fig.addEventListener('pointerleave', () => hot(fig, null), { signal });
+      fig.addEventListener('focusin', (e) => hot(fig, (e.target as Element).closest<HTMLElement>('[data-i]')?.dataset.i ?? null), { signal });
+      fig.addEventListener('click', (e) => {
+        const b = (e.target as Element).closest<HTMLButtonElement>('.bs-key-btn');
+        if (b) spot(fig, b.getAttribute('aria-pressed') === 'true' ? null : b);
+      }, { signal });
+    });
+
+    // Lab toggle: note labels become spotlight buttons
+    const toggle = document.querySelector<HTMLButtonElement>('[data-bs-toggle="otto"]');
+    toggle?.addEventListener('click', () => {
+      const on = toggle.getAttribute('aria-pressed') !== 'true';
+      toggle.setAttribute('aria-pressed', String(on));
+      figs.forEach((fig) => {
+        fig.querySelectorAll<HTMLElement>('.bs-key').forEach((k) => {
+          if (k.parentElement!.querySelector('.bs-key-btn')) k.hidden = k.classList.contains('bs-key-btn') !== on;
+        });
+        if (!on) spot(fig, null);
+      });
+    }, { signal });
+
+    // Reveal once; the start state is applied only from JS so no-JS shows everything
+    const targets = figs;
+    const showAll = () => targets.forEach((t) => t.classList.remove('reveal-pending'));
+    if (reducedMotion() || !('IntersectionObserver' in window)) return;
+    io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('is-revealed');
+      e.target.classList.remove('reveal-pending');
+      io!.unobserve(e.target);
+    }), { threshold: 0.2 });
+    targets.forEach((t) => {
+      // Already on screen at load: no reveal
+      if (t.getBoundingClientRect().top < innerHeight) return;
+      t.classList.add('reveal-pending');
+      io!.observe(t);
+    });
+    onMotionChange(() => { if (reducedMotion()) { io?.disconnect(); showAll(); } }, signal);
+  });
+</script>
+
+<style>
+  .bs-fig {
+    --bs-bar: var(--temper-straw);
+    --bs-mark-ink: var(--temper-straw);
+    --bs-dim: rgb(0 0 0 / 0.45);
+    margin: 0;
+    min-width: 0;
+  }
+
+  :global([data-theme='light']) .bs-fig {
+    --bs-bar: var(--temper-bronze);
+    --bs-mark-ink: var(--accent-text);
+  }
+
+  /* Image */
+  .bs-media {
+    position: relative;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-shot);
+    overflow: hidden;
+    background: var(--bg-card);
+    transition: border-color 0.25s;
+  }
+
+  .bs-media:hover { border-color: var(--border-accent); }
+  .bs-media:has(.bs-enlarge:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .bs-media :global(img) { border-radius: 5px; }
+
+  .bs-enlarge {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 12px;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+
+  .bs-enlarge:focus-visible { outline: none; }
+
+  .bs-enlarge-tag {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--marker-fill);
+    color: var(--text);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+
+  .bs-enlarge:hover .bs-enlarge-tag,
+  .bs-enlarge:focus-visible .bs-enlarge-tag { opacity: 1; }
+
+  @media (hover: none) { .bs-enlarge-tag { opacity: 1; } }
+
+  /* Decorative markers; above the enlarge button so hover can pair them */
+  .bs-mark {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    z-index: 3;
+    width: 26px; height: 26px;
+    margin: -13px 0 0 -13px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--bs-mark-ink);
+    background: var(--marker-fill);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+    color: var(--bs-mark-ink);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; line-height: 1;
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+
+  .bs-mark.is-hot {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-glow), 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  /* Spotlight: dims everything outside the box inside the image */
+  .bs-spot {
+    position: absolute;
+    z-index: 1;
+    left: var(--l, 0); top: var(--t, 0); width: var(--w, 0); height: var(--h, 0);
+    border: 2px solid var(--temper-straw);
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.6), 0 0 0 100vmax var(--bs-dim), 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .bs-spot.is-on { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bs-spot {
+      transition: opacity 0.3s, left 0.5s var(--ease-smooth), top 0.5s var(--ease-smooth),
+        width 0.5s var(--ease-smooth), height 0.5s var(--ease-smooth);
+    }
+  }
+
+  :global(html[data-rm]) .bs-spot { transition: none; }
+
+  /* Caption */
+  .bs-cap { display: flex; flex-direction: column; }
+
+  .bs-cap-head { display: flex; flex-direction: column; align-items: flex-start; }
+
+  .bs-rule {
+    width: 48px; height: 1px;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--temper-straw), var(--temper-bronze), var(--accent)) left / 100% 100% no-repeat;
+  }
+
+  .bs-num {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+  }
+
+  .bs-title {
+    margin-top: 6px;
+    font-family: var(--font-display);
+    font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .bs-line {
+    margin-top: 6px;
+    max-width: 32ch;
+    font-family: var(--font-longform);
+    font-size: 15px; font-style: italic; line-height: 1.6;
+    color: var(--text-muted);
+  }
+
+  .bs-notes {
+    list-style: none;
+    margin: 16px 0 0; padding: 0;
+    display: flex; flex-direction: column; gap: 10px;
+    max-width: 40ch;
+  }
+
+  .bs-note {
+    position: relative;
+    padding-left: 12px;
+    font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+    color: var(--text-muted);
+    transition: color 0.25s;
+  }
+
+  .bs-note::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 2px; bottom: 2px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--bs-bar);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+
+  .bs-note.is-hot,
+  .bs-note:has([aria-pressed='true']) { color: var(--text); }
+  .bs-note.is-hot::before,
+  .bs-note:has([aria-pressed='true'])::before { opacity: 1; }
+
+  .bs-key {
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-right: 6px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .bs-key[hidden] { display: none; }
+
+  .bs-n {
+    flex: none;
+    width: 20px; height: 20px;
+    display: inline-grid; place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--border-accent);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; line-height: 1;
+    color: var(--accent-text);
+  }
+
+  .bs-note-text { display: block; margin-top: 2px; }
+
+  /* Mirrors .ds-chip, without the icon scale */
+  .bs-key-btn {
+    position: relative;
+    padding: 4px 12px 4px 5px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    font-family: var(--font-body); font-size: 14px;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+
+  .bs-key-btn::before { content: ''; position: absolute; inset: -8px -4px; }
+  .bs-key-btn:hover { border-color: var(--border-accent); background: var(--accent-glow); }
+  .bs-key-btn[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-glow); }
+
+  /* Reveal (start state comes from JS only) */
+  @media (prefers-reduced-motion: no-preference) {
+    .bs-fig.reveal-pending .bs-media { opacity: 0; clip-path: inset(-80px -80px 8% -80px); }
+    .bs-fig.reveal-pending .bs-cap { opacity: 0; }
+    .bs-fig.reveal-pending .bs-rule { background-size: 0% 100%; }
+
+    .bs-fig.is-revealed .bs-media {
+      clip-path: inset(-80px);
+      transition: opacity 0.7s var(--ease-smooth), clip-path 0.7s var(--ease-smooth), border-color 0.25s;
+    }
+    .bs-fig.is-revealed .bs-cap { transition: opacity 0.4s ease 0.12s; }
+    .bs-fig.is-revealed .bs-rule { transition: background-size 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.2s; }
+  }
+
+  /* Desktop: 12-column spread */
+  @media (min-width: 1100px) {
+    .bs-fig--lead,
+    .bs-fig--end {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: subgrid;
+      align-items: end;
+    }
+
+    .bs-fig--lead .bs-media { grid-column: 1 / 10; grid-row: 1; }
+    .bs-fig--lead .bs-cap { grid-column: 10 / 13; grid-row: 1; }
+
+    .bs-fig--end .bs-media { grid-column: 4 / 13; grid-row: 1; }
+    .bs-fig--end .bs-cap { grid-column: 1 / 4; grid-row: 1; align-items: flex-end; text-align: right; }
+    .bs-fig--end .bs-cap-head { align-items: flex-end; }
+    .bs-fig--end .bs-rule { background-position: right; }
+    .bs-fig--end .bs-note { padding: 0 12px 0 0; }
+    .bs-fig--end .bs-note::before { left: auto; right: 0; }
+    .bs-fig--end .bs-key { flex-direction: row-reverse; margin: 0 0 0 6px; }
+    .bs-fig--end .bs-key-btn { padding: 4px 5px 4px 12px; }
+
+    .bs-fig--pair { grid-column: span 6; }
+    .bs-fig--pair .bs-cap { margin-top: 16px; }
+    .bs-fig--stagger { margin-top: 64px; }
+  }
+
+  /* Tablet: full-width leads, side-by-side pair, captions below */
+  @media (min-width: 641px) and (max-width: 1099px) {
+    .bs-fig--lead, .bs-fig--end { grid-column: 1 / -1; }
+    .bs-fig--pair { grid-column: span 1; }
+    .bs-cap { margin-top: 16px; }
+    .bs-fig--lead .bs-line, .bs-fig--end .bs-line { max-width: 60ch; }
+    .bs-fig--lead .bs-notes, .bs-fig--end .bs-notes { max-width: 60ch; }
+  }
+
+  /* Phone: number and title above the crop, line and notes below */
+  @media (max-width: 640px) {
+    .bs-fig { display: flex; flex-direction: column; }
+    .bs-cap { display: contents; }
+    .bs-cap-head { order: -1; margin-bottom: 12px; }
+    .bs-line { margin-top: 14px; }
+    .bs-mark { left: var(--mx); top: var(--my); width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+    .bs-mark--no-m { display: none; }
+    .bs-spot { left: var(--ml, 0); top: var(--mt, 0); width: var(--mw, 0); height: var(--mh, 0); }
+    .bs-spot[data-no-m] { display: none; }
+  }
+</style>

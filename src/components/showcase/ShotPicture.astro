@@ -1,0 +1,85 @@
+---
+// Responsive screenshot: AVIF/WebP widths, an optional art-directed phone
+// crop, and the largest WebP in data-full for the lightbox.
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  src: ImageMetadata;
+  mobile?: ImageMetadata;
+  alt: string;
+  sizes: string;
+  widths?: number[];
+  mobileWidths?: number[];
+  mobileSizes?: string;
+  /** Width of the lightbox file; defaults to the source width */
+  fullWidth?: number;
+  class?: string;
+  /** Extra attributes for the <img>, e.g. data-pan-img */
+  imgAttrs?: Record<string, string>;
+}
+
+const {
+  src, mobile, alt, sizes,
+  widths = [480, 800, 1120, 1600],
+  mobileWidths = [400, 700, 1050],
+  mobileSizes = 'calc(100vw - 40px)',
+  fullWidth,
+  class: cls,
+  imgAttrs = {},
+} = Astro.props;
+
+const MOBILE = '(max-width: 640px)';
+// Text in screenshots shows artefacts early, so quality stays moderate-high
+const Q = { avif: 55, webp: 72 } as const;
+
+async function srcset(img: ImageMetadata, ws: number[], format: 'avif' | 'webp') {
+  const fit = ws.filter((w) => w <= img.width);
+  if (!fit.length) fit.push(img.width);
+  const out = await Promise.all(fit.map((width) => getImage({ src: img, width, format, quality: Q[format] })));
+  return out.map((o, i) => `${o.src} ${fit[i]}w`).join(', ');
+}
+
+const [avif, webp] = await Promise.all([srcset(src, widths, 'avif'), srcset(src, widths, 'webp')]);
+const [mAvif, mWebp] = mobile
+  ? await Promise.all([srcset(mobile, mobileWidths, 'avif'), srcset(mobile, mobileWidths, 'webp')])
+  : [null, null];
+const fallback = await getImage({ src, width: Math.min(1120, src.width), format: 'webp', quality: Q.webp });
+const full = await getImage({ src, width: Math.min(fullWidth ?? src.width, src.width), format: 'webp', quality: 80 });
+
+const style = `--ar: ${src.width} / ${src.height};` + (mobile ? ` --ar-m: ${mobile.width} / ${mobile.height};` : '');
+---
+
+<picture class:list={['shot-picture', cls]} style={style}>
+  {mobile && <source media={MOBILE} type="image/avif" srcset={mAvif} sizes={mobileSizes} />}
+  {mobile && <source media={MOBILE} type="image/webp" srcset={mWebp} sizes={mobileSizes} />}
+  <source type="image/avif" srcset={avif} sizes={sizes} />
+  <source type="image/webp" srcset={webp} sizes={sizes} />
+  <img
+    src={fallback.src}
+    width={src.width}
+    height={src.height}
+    alt={alt}
+    loading="lazy"
+    decoding="async"
+    data-full={full.src}
+    data-mobile-crop={mobile ? '' : undefined}
+    {...imgAttrs}
+  />
+</picture>
+
+<style>
+  .shot-picture { display: block; }
+
+  .shot-picture img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--ar);
+  }
+
+  /* Reserve the crop's shape so the swap to the phone crop can't shift layout */
+  @media (max-width: 640px) {
+    .shot-picture[style*='--ar-m'] img { aspect-ratio: var(--ar-m); }
+  }
+</style>

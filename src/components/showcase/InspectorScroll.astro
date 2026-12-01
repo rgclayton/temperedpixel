@@ -1,0 +1,388 @@
+---
+// Inspector frame for a tall screenshot: ScrollShot with a plate header, an
+// aria-hidden minimap and a spotlight on the image layer, beside a sticky
+// rail of chapter chips that glide the page to each chapter.
+import ScrollShot from './ScrollShot.astro';
+import InspectorRail from './InspectorRail.astro';
+import type { Shot } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  no: number;
+  id: string;
+  /** Plate header, e.g. "Adobe.com / Home" */
+  plate: string;
+  layout?: 'chips' | 'list';
+  /** "browser" swaps the plate header for a browser bar with a heating progress line */
+  chrome?: 'plate' | 'browser';
+}
+
+const { shot, no, id, plate, layout, chrome = 'plate' } = Astro.props;
+const { src } = shot;
+---
+
+<figure class="is" data-ip-scroll data-chrome={chrome} data-layout={layout}>
+  <div class="is-stage">
+    <ScrollShot shot={shot} id={id} label={shot.title} describedBy={`${id}-list`} sizes="(min-width: 1180px) 730px, (min-width: 641px) calc(100vw - 96px), calc(100vw - 40px)">
+      {chrome === 'browser' ? (
+        <div class="is-browser" slot="chrome" aria-hidden="true">
+          <span class="is-dots"><i></i><i></i><i></i></span>
+          <span class="is-url">{shot.url ?? 'adobe.com'}</span>
+          <span class="is-prog"></span>
+        </div>
+      ) : (
+        <div class="is-head" slot="chrome" aria-hidden="true">
+          <span>{plate}</span>
+          <span>Source {src.width} × {src.height}</span>
+        </div>
+      )}
+      <div class="is-spot" slot="layer" aria-hidden="true"></div>
+      {layout === 'list' && (
+        <button type="button" class="is-open" slot="frame" data-enlarge tabindex="-1" aria-hidden="true">
+          <span class="is-open-tag">Enlarge</span>
+        </button>
+      )}
+      {layout === 'list' && (
+        <p class="is-cap" slot="frame" aria-hidden="true"><span class="is-cap-n"></span><span><b class="is-cap-label"></b> <span class="is-cap-note"></span></span></p>
+      )}
+      <div class="is-map" slot="frame" aria-hidden="true">
+        {shot.callouts.map((c) => <span class="is-tick" style={`top: ${c.y}%`}></span>)}
+        <span class="is-thumb"></span>
+      </div>
+    </ScrollShot>
+  </div>
+  <InspectorRail no={no} title={shot.title} caption={shot.caption} callouts={shot.callouts} id={id} kind="chapter" layout={layout} kicker={layout === 'list' ? 'Full page' : undefined} />
+</figure>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { initScrollPan, reducedMotion, type ScrollPan } from '../../utils/showcase';
+
+  let ac: AbortController | null = null;
+  let clear: (() => void) | null = null;
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !(e.target as Element).closest?.('dialog')) clear?.();
+  });
+
+  onPageReady(() => {
+    ac?.abort();
+    clear = null;
+    const root = document.querySelector<HTMLElement>('[data-ip-scroll]');
+    if (!root) return;
+    ac = new AbortController();
+    const { signal } = ac;
+    root.classList.add('is-js');
+    const track = root.querySelector<HTMLElement>('[data-pan-track]')!;
+    const frame = track.querySelector<HTMLElement>('[data-pan-frame]')!;
+    const layer = track.querySelector<HTMLElement>('[data-pan-img]')!;
+    const spot = root.querySelector<HTMLElement>('.is-spot')!;
+    const note = root.querySelector<HTMLElement>('.ds-note');
+    const cap = root.querySelector<HTMLElement>('.is-cap');
+    const expand = root.querySelector<HTMLButtonElement>('.ss-expand');
+    const chips = [...root.querySelectorAll<HTMLButtonElement>('.ds-chip')];
+    const ys = chips.map((c) => Number(c.dataset.y));
+    let cur = -1;
+    let spotOn = false;
+    let gliding = 0;
+    let fade = 0;
+
+    // Cross-fade between chapters (no independent glide: the image is already moving)
+    const showSpot = () => {
+      clearTimeout(fade);
+      spot.classList.remove('is-on');
+      if (!spotOn || cur < 0) return;
+      const go = () => {
+        const [l, t, w, h] = chips[cur].dataset.box!.split(',');
+        Object.assign(spot.style, { left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` });
+        spot.classList.add('is-on');
+      };
+      if (reducedMotion()) go(); else fade = window.setTimeout(go, 125);
+    };
+
+    const setCur = (i: number, force = false) => {
+      if (i === cur && !force) return;
+      cur = i;
+      chips.forEach((c, k) => (k === i ? c.setAttribute('aria-current', 'step') : c.removeAttribute('aria-current')));
+      if (note) note.textContent = `${chips[i].dataset.label}: ${chips[i].dataset.note}`;
+      if (cap) {
+        cap.querySelector('.is-cap-n')!.textContent = String(i + 1);
+        cap.querySelector('.is-cap-label')!.textContent = chips[i].dataset.label!;
+        cap.querySelector('.is-cap-note')!.textContent = chips[i].dataset.note!;
+      }
+      showSpot();
+    };
+
+    // Static fallback: the chapter whose point is nearest the viewport centre
+    const staticAt = () => {
+      const r = layer.getBoundingClientRect();
+      const mid = innerHeight / 2 - r.top;
+      let best = 0;
+      ys.forEach((y, i) => { if ((y / 100) * r.height <= mid + 1) best = i; });
+      return best;
+    };
+
+    let pan: ScrollPan | null = null;
+    const sync = () => { if (!gliding && pan) setCur(pan.live() ? pan.chapterAt(ys) : staticAt()); };
+    pan = initScrollPan(track, sync);
+    setCur(0);
+
+    const map = () => root.style.setProperty('--mm-h', `${Math.min(100, (frame.clientHeight / Math.max(1, layer.offsetHeight)) * 100)}%`);
+    map();
+    let raf = 0;
+    addEventListener('resize', map, { passive: true, signal });
+    addEventListener('scroll', () => {
+      if (!root.isConnected) return ac?.abort();
+      if (!pan!.live() && !raf) raf = requestAnimationFrame(() => { raf = 0; sync(); });
+    }, { passive: true, signal });
+
+    const stop = new Set<() => void>();
+    const cancel = () => { cancelAnimationFrame(gliding); gliding = 0; stop.forEach((f) => f()); stop.clear(); };
+
+    const glide = (i: number) => {
+      cancel();
+      let target: number;
+      if (pan!.live()) target = pan!.scrollYFor(ys[i]);
+      else {
+        // Uncrop first so the chapter exists on the page
+        if (expand && expand.getAttribute('aria-expanded') !== 'true') expand.click();
+        const r = layer.getBoundingClientRect();
+        target = r.top + scrollY + (ys[i] / 100) * r.height - innerHeight / 3;
+      }
+      target = Math.max(0, Math.min(target, document.documentElement.scrollHeight - innerHeight));
+      if (reducedMotion() || !pan!.live()) { scrollTo({ top: target, behavior: 'instant' }); return; }
+
+      // Long trips jump-cut to within a viewport, then glide (≤700ms)
+      let from = scrollY;
+      if (Math.abs(target - from) > innerHeight) {
+        from = target - Math.sign(target - from) * innerHeight;
+        scrollTo({ top: from, behavior: 'instant' });
+      }
+      const d = target - from;
+      const ms = Math.min(700, Math.max(300, Math.abs(d)));
+      const ease = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min((now - t0) / ms, 1);
+        scrollTo({ top: from + d * ease(t), behavior: 'instant' });
+        if (t < 1) gliding = requestAnimationFrame(tick);
+        else { cancel(); setCur(i); }
+      };
+      // Any user input takes over the scroll
+      const gc = new AbortController();
+      stop.add(() => gc.abort());
+      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((t) => addEventListener(t, cancel, { passive: true, once: true, signal: gc.signal }));
+      gliding = requestAnimationFrame(tick);
+    };
+
+    chips.forEach((chip, i) => chip.addEventListener('click', () => {
+      spotOn = true;
+      setCur(i, true);
+      glide(i);
+    }));
+
+    clear = () => { spotOn = false; showSpot(); };
+    signal.addEventListener('abort', cancel);
+  });
+</script>
+
+<style>
+  .is {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 730px) minmax(0, 280px);
+    justify-content: space-between;
+    column-gap: 40px;
+    align-items: start;
+  }
+
+  .is > :global(.ir) { position: sticky; top: 96px; padding-top: 44px; }
+
+  .is-stage :global(.ss) {
+    --frame-h: min(76vh, 720px);
+    --ratio: 1.6;
+    --chrome-h: 28px;
+  }
+
+  .is-stage :global(.ss-frame) {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-shot);
+    transition: border-color 0.25s;
+  }
+
+  .is-stage :global(.ss-frame:hover) { border-color: var(--border-accent); }
+
+  .is-head {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    height: 28px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .is[data-chrome='browser'] .is-stage :global(.ss) { --chrome-h: 36px; }
+
+  .is-browser {
+    position: relative;
+    flex: none;
+    height: 36px;
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .is-dots { display: flex; gap: 6px; }
+  .is-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-placeholder); }
+
+  .is-url {
+    flex: 0 1 280px;
+    margin-inline: auto;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    font-family: var(--font-mono); font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  /* Heats from straw to violet with --pan (0–1, set by initScrollPan) */
+  .is-prog {
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 2px;
+    background: color-mix(in oklab, var(--temper-straw), var(--accent) calc(var(--pan, 0) * 100%));
+    transform: scaleX(var(--pan, 0));
+    transform-origin: left;
+  }
+
+  .is-stage :global(.ss-track:not([data-live])) .is-prog { display: none; }
+
+  /* Mouse/touch shortcut only; the visible Enlarge button below is the keyboard control */
+  .is-open {
+    position: absolute;
+    inset: var(--chrome-h, 28px) 0 0 0;
+    z-index: 1;
+    display: flex; align-items: flex-end; justify-content: flex-end;
+    padding: 12px 24px;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+
+  .is-open-tag {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--marker-fill);
+    color: var(--text);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+
+  .is-open:hover .is-open-tag { opacity: 1; }
+
+  .is-cap { display: none; }
+
+  .is-spot {
+    position: absolute;
+    border: 2px solid rgba(255, 255, 255, 0.92);
+    border-radius: 6px;
+    box-shadow: 0 0 0 1.5px rgba(17, 17, 20, 0.85), 0 0 0 100vmax rgba(17, 17, 20, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .is-spot.is-on { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .is-spot { transition: opacity 0.125s; }
+  }
+  :global(html[data-rm]) .is-spot { transition: none; }
+
+  /* Decorative minimap: chapter ticks and a viewport thumb */
+  .is-map {
+    position: absolute;
+    top: 40px; bottom: 12px; right: 8px;
+    width: 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--bg-card) 70%, transparent);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .is-tick {
+    position: absolute;
+    left: -2px; right: -2px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--temper-straw);
+  }
+
+  :global([data-theme='light']) .is-tick { background: var(--temper-bronze); }
+
+  .is-thumb {
+    position: absolute;
+    left: 0; right: 0;
+    height: var(--mm-h, 10%);
+    top: calc(var(--pan, 0) * (100% - var(--mm-h, 10%)));
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  /* Static fallback (reduced motion, short viewports) has no pan, so no map */
+  .is-stage :global(.ss-track:not([data-live])) .is-map { display: none; }
+
+  @media (max-width: 1099px) {
+    .is { grid-template-columns: minmax(0, 1fr); row-gap: 24px; }
+    .is > :global(.ir) { position: static; padding-top: 0; }
+
+    /* Stacked list layout: notes below the scroll arrive too late, so the intro moves
+       above and the current chapter shows in a caption bar inside the frame */
+    .is[data-layout='list'] > :global(.ir) { order: -1; display: block; }
+    :global(.is[data-layout='list']:has(.ss-track[data-live]) > .ir .ir-ctrl) { display: none; }
+    .is[data-layout='list'] :global(.ss-track[data-live]) .is-cap {
+      position: absolute;
+      left: 12px; right: 24px; bottom: 12px;
+      z-index: 2;
+      display: flex; align-items: flex-start; gap: 10px;
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--glass-border);
+      background: var(--marker-fill);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 13px; line-height: 1.45;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .is-cap-n {
+      flex: none;
+      display: grid; place-items: center;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      color: var(--bg);
+    }
+    :global([data-theme='light']) .is-cap-n { color: var(--bg-card); }
+    .is-cap-label { font-weight: 500; color: var(--text); }
+    .is[data-layout='list'] :global(.ss-track[data-live]) .is-map { bottom: 84px; }
+  }
+
+  @media (max-width: 640px) {
+    .is-stage :global(.ss) { --frame-h: 60svh; --ratio: 1.5; }
+    .is-dots { display: none; }
+  }
+</style>

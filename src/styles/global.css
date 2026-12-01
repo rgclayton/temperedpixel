@@ -32,6 +32,13 @@
   --temper-straw:  #f0d78c;
   --temper-bronze: #c98a4b;
 
+  /* Overlays: lightbox backdrop, glass panes, markers over screenshots */
+  --scrim:        rgba(8, 8, 10, 0.92);
+  --glass:        rgba(255, 255, 255, 0.025);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --marker-fill:  rgba(17, 17, 20, 0.8);
+  --shadow-shot:  0 24px 60px -30px rgba(0, 0, 0, 0.7);
+
   /* iOS-style deceleration: fast start, long soft settle */
   --ease-smooth:  cubic-bezier(0.32, 0.72, 0, 1);
 
@@ -67,6 +74,11 @@
   --border:             #e8e6f0;
   --border-accent:      rgba(123, 63, 228, 0.2);
   --border-placeholder: #dddae8;
+  --scrim:        rgba(248, 247, 245, 0.94);
+  --glass:        rgba(17, 17, 20, 0.03);
+  --glass-border: rgba(17, 17, 20, 0.1);
+  --marker-fill:  rgba(255, 255, 255, 0.88);
+  --shadow-shot:  0 24px 60px -30px rgba(17, 17, 20, 0.35);
 }
 
 /* ============================================================
@@ -170,6 +182,20 @@ code, kbd, pre {
 
 @keyframes tp-fade-in  { from { opacity: 0; } }
 @keyframes tp-fade-out { to   { opacity: 0; } }
+
+/* Lightbox morph (same-document): the page only fades, and the project
+   page's cover/title names are dropped so they can't paint over the dialog */
+html.vt-lightbox::view-transition-old(root) { animation: tp-fade-out 0.3s ease both; }
+html.vt-lightbox::view-transition-new(root) { animation: tp-fade-in 0.3s ease both; }
+html.vt-lightbox .cover-glow,
+html.vt-lightbox .detail-title { view-transition-name: none !important; }
+
+::view-transition-old(shot-morph),
+::view-transition-new(shot-morph) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*) { animation: none; }

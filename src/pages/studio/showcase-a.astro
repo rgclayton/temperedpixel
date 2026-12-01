@@ -1,0 +1,82 @@
+---
+// Lab A, "Broadsheet": an editorial 12-column spread for the Otto shots and a
+// sticky chapter column beside the Adobe scroll-through.
+import ShowcaseLab from '../../components/showcase/ShowcaseLab.astro';
+import BroadsheetFigure from '../../components/showcase/BroadsheetFigure.astro';
+import BroadsheetScroll from '../../components/showcase/BroadsheetScroll.astro';
+import { otto, adobe } from '../../data/showcase-lab';
+
+const [today, week, review, about] = otto;
+const LEAD = '(min-width: 1180px) 822px, (min-width: 641px) calc(100vw - 96px), calc(100vw - 40px)';
+const PAIR = '(min-width: 1180px) 548px, (min-width: 641px) calc(50vw - 60px), calc(100vw - 40px)';
+---
+
+<ShowcaseLab variant="a">
+  <section class="showcase bs-section" slot="otto" aria-labelledby="otto-h">
+    <div class="bs-heading">
+      <h2 id="otto-h" class="showcase-h2">Screenshots</h2>
+      <button type="button" class="bs-toggle" data-bs-toggle="otto" aria-pressed="false">Otto spotlight</button>
+    </div>
+    <div class="bs-otto" data-shot-group>
+      <BroadsheetFigure shot={today} n={1} kind="lead" sizes={LEAD} />
+      <BroadsheetFigure shot={week} n={2} kind="pair" sizes={PAIR} />
+      <BroadsheetFigure shot={review} n={3} kind="pair" stagger sizes={PAIR} />
+      <BroadsheetFigure shot={about} n={4} kind="end" sizes={LEAD} />
+    </div>
+  </section>
+
+  <section class="showcase bs-section" slot="adobe" aria-labelledby="adobe-h">
+    <h2 id="adobe-h" class="showcase-h2">Adobe.com homepage</h2>
+    <BroadsheetScroll shot={adobe} n={5} id="adobe-scroll" label="Adobe.com homepage" />
+  </section>
+</ShowcaseLab>
+
+<style>
+  .bs-section { margin-top: 120px; }
+
+  .bs-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 0 0 40px;
+  }
+
+  .bs-heading :global(.showcase-h2) { margin: 0; }
+
+  .bs-section > :global(.showcase-h2) { margin: 0 0 40px; }
+
+  .bs-toggle {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    color: var(--text-muted);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+
+  .bs-toggle:hover { border-color: var(--border-accent); background: var(--accent-glow); }
+  .bs-toggle[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-glow); }
+
+  .bs-otto {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 24px;
+    row-gap: 96px;
+  }
+
+  @media (max-width: 1099px) {
+    .bs-section { margin-top: 96px; }
+    .bs-otto { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 72px; }
+  }
+
+  @media (max-width: 640px) {
+    .bs-section { margin-top: 72px; }
+    .bs-otto { grid-template-columns: minmax(0, 1fr); row-gap: 56px; }
+  }
+</style>

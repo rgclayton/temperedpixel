@@ -1,0 +1,282 @@
+---
+// Annealed: one Otto screenshot in a glass mat. The caption bar, heat line
+// and visible note list sit inside the figcaption so DOM order matches the
+// visual order. Markers on the image are decorative; the list carries the notes.
+import ShotPicture from './ShotPicture.astro';
+import { toCrop, type Shot } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  index: number;
+  total: number;
+  /** Project name for the Enlarge label */
+  project: string;
+  sizes: string;
+  class?: string;
+}
+
+const { shot, index, total, project, sizes, class: cls } = Astro.props;
+const pad = (n: number) => String(n).padStart(2, '0');
+const markers = shot.callouts
+  .map((c, i) => ({ n: i + 1, c, m: toCrop(c.x, c.y, shot.mobile ? shot.mobileRect : undefined) }))
+  .filter(({ c }) => c.marker !== false);
+---
+
+<figure
+  class:list={['an-fig', `an-${shot.layout}`, cls]}
+  data-shot
+  data-title={shot.title}
+  data-caption={shot.caption}
+  data-an-fig={index}
+>
+  <div class="an-media">
+    <ShotPicture src={shot.src} mobile={shot.mobile} alt={shot.alt} sizes={sizes} mobileSizes="calc(100vw - 58px)" />
+    <span class="an-mks" aria-hidden="true">
+      {markers.map(({ n, c, m }) => (
+        <span
+          class:list={['an-mk', { 'an-mk-nocrop': !m, 'an-mk-flip': c.x > 80 }]}
+          data-mk={n}
+          style={`--x: ${c.x}%; --y: ${c.y}%;` + (m ? ` --mx: ${m.x}%; --my: ${m.y}%;` : '')}
+        >
+          <span class="an-mk-px"></span>
+          <span class="an-mk-n">{n}</span>
+        </span>
+      ))}
+    </span>
+  </div>
+
+  <figcaption class="an-cap">
+    <div class="an-bar">
+      <span class="an-num">{pad(index + 1)} / {pad(total)}</span>
+      <span class="an-text">
+        <span class="an-title">{shot.title}</span>
+        <span class="an-line">{shot.caption}</span>
+      </span>
+      <button type="button" class="an-enlarge" data-enlarge data-hit-area aria-label={`Enlarge: ${project}, ${shot.title}`}>
+        Enlarge
+      </button>
+    </div>
+    <span class="an-heat" aria-hidden="true"></span>
+    {shot.callouts.length > 0 && (
+      <ol class="an-notes">
+        {shot.callouts.map((c, i) => (
+          <li class="an-note" data-note={i + 1}>
+            <span class="an-note-n" aria-hidden="true">{i + 1}</span>
+            <span class="an-note-body">
+              <span class="an-note-label">{c.label}</span>
+              <span class="an-note-text">{c.note}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    )}
+  </figcaption>
+</figure>
+
+<style>
+  .an-fig {
+    --an-num: var(--temper-straw);
+    position: relative;
+    margin: 0;
+    padding: 12px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 var(--glass-border), var(--shadow-shot);
+    transition: border-color 0.3s, box-shadow 0.3s, opacity 0.5s var(--ease-smooth);
+  }
+
+  /* Straw is too light on the light theme, so numbers use a darkened bronze */
+  :global([data-theme='light']) .an-fig {
+    --an-num: color-mix(in oklab, var(--temper-bronze) 55%, var(--text));
+  }
+
+  .an-fig:hover {
+    border-color: var(--border-accent);
+    box-shadow: inset 0 1px 0 var(--glass-border), var(--shadow-shot), 0 0 36px -10px var(--accent-glow);
+  }
+
+  /* Glow sweep layer, played once by .is-in */
+  .an-fig::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Start state is JS-only, so no-JS and print show everything */
+  :global(.an-fig.an-pending) { opacity: 0; }
+
+  .an-media {
+    position: relative;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+
+  .an-media :global(img) { border-radius: 6px; }
+
+  .an-mks { position: absolute; inset: 0; pointer-events: none; }
+
+  .an-mk {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    translate: -6px -50%;
+    pointer-events: auto;
+  }
+
+  .an-mk-flip { flex-direction: row-reverse; translate: calc(-100% + 6px) -50%; }
+
+  /* Two-tone: straw pixel, scrim ring, thin straw halo; holds 3:1 on navy and white */
+  .an-mk-px {
+    width: 12px;
+    height: 12px;
+    background: var(--temper-straw);
+    box-shadow: 0 0 0 2px var(--marker-fill), 0 0 0 3px color-mix(in srgb, var(--temper-straw) 70%, transparent);
+    transition: box-shadow 0.2s;
+  }
+
+  .an-mk-n {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; line-height: 1;
+    color: var(--text);
+    background: var(--marker-fill);
+    padding: 3px 5px;
+    border-radius: 3px;
+  }
+
+  .an-cap { padding: 14px 4px 4px; }
+
+  .an-bar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: start;
+    gap: 6px 20px;
+  }
+
+  .an-num {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em;
+    color: var(--an-num);
+    padding-top: 4px;
+    white-space: nowrap;
+  }
+
+  .an-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+  .an-title {
+    font-family: var(--font-body);
+    font-size: 15px; font-weight: 500;
+    color: var(--text);
+  }
+
+  .an-line {
+    font-family: var(--font-longform);
+    font-size: 15px; line-height: 1.55;
+    color: var(--text-muted);
+  }
+
+  .an-enlarge {
+    position: relative;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-accent);
+    background: transparent;
+    color: var(--accent-text);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  /* 44px hit area without growing the pill */
+  .an-enlarge::before { content: ''; position: absolute; inset: -6px -4px; }
+
+  .an-enlarge:hover { border-color: var(--accent-text); background: var(--accent-glow); }
+
+  .an-heat {
+    display: block;
+    height: 1px;
+    margin-top: 14px;
+    background: linear-gradient(90deg, var(--temper-straw), var(--temper-bronze), var(--accent)) no-repeat 0 0 / 100% 1px;
+  }
+
+  .an-notes {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px 28px;
+    margin-top: 16px;
+  }
+
+  .an-note { display: flex; gap: 10px; align-items: baseline; }
+
+  .an-note-n {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 20px; height: 20px;
+    font-family: var(--font-mono); font-weight: 500; font-size: 11px;
+    color: var(--an-num);
+    border: 1px solid color-mix(in srgb, var(--an-num) 45%, transparent);
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .an-note-body { display: flex; flex-direction: column; gap: 2px; }
+
+  .an-note-label { font-family: var(--font-body); font-size: 14px; font-weight: 600; color: var(--text); }
+
+  .an-note-text { font-size: 14px; line-height: 1.55; color: var(--text-muted); }
+
+  /* Pointer cross-highlight between a note and its marker */
+  .an-fig:has([data-note='1']:hover) [data-mk='1'] .an-mk-px,
+  .an-fig:has([data-note='2']:hover) [data-mk='2'] .an-mk-px,
+  .an-fig:has([data-note='3']:hover) [data-mk='3'] .an-mk-px,
+  .an-fig:has([data-note='4']:hover) [data-mk='4'] .an-mk-px {
+    box-shadow: 0 0 0 2px var(--marker-fill), 0 0 0 4px var(--temper-straw), 0 0 16px color-mix(in srgb, var(--temper-straw) 45%, transparent);
+  }
+
+  .an-fig:has([data-mk='1']:hover) [data-note='1'] .an-note-n,
+  .an-fig:has([data-mk='2']:hover) [data-note='2'] .an-note-n,
+  .an-fig:has([data-mk='3']:hover) [data-note='3'] .an-note-n,
+  .an-fig:has([data-mk='4']:hover) [data-note='4'] .an-note-n,
+  .an-note:hover .an-note-n {
+    background: var(--an-num);
+    color: var(--bg);
+  }
+
+  @keyframes an-draw { from { background-size: 0% 1px; } to { background-size: 100% 1px; } }
+
+  @keyframes an-glow {
+    0% { box-shadow: 0 0 0 0 transparent; }
+    30% { box-shadow: 0 0 44px -6px color-mix(in srgb, var(--temper-straw) 18%, transparent); }
+    60% { box-shadow: 0 0 44px -6px color-mix(in srgb, var(--temper-bronze) 16%, transparent); }
+    85% { box-shadow: 0 0 44px -6px color-mix(in srgb, var(--accent) 12%, transparent); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-rm])) .an-fig:global(.an-pending) .an-heat { background-size: 0% 1px; }
+    :global(html:not([data-rm])) .an-fig:global(.is-in) .an-heat { animation: an-draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.25s both; }
+    :global(html:not([data-rm])) .an-fig:global(.is-in)::before { animation: an-glow 1.2s ease-out 0.2s both; }
+  }
+
+  :global(html[data-rm]) .an-fig { transition: border-color 0.3s, box-shadow 0.3s; }
+
+  @media (max-width: 640px) {
+    .an-fig { padding: 8px; border-radius: 12px; }
+    .an-mk { left: var(--mx); top: var(--my); }
+    .an-mk-nocrop { display: none; }
+    .an-bar { grid-template-columns: 1fr auto; }
+    .an-num { grid-column: 1; padding-top: 0; }
+    .an-enlarge { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+    .an-text { grid-column: 1; }
+    .an-notes { grid-template-columns: 1fr; }
+  }
+</style>

@@ -1,0 +1,430 @@
+---
+// Image viewer for the screenshot showcase: a native <dialog> (focus trap,
+// inert page, Escape) with a same-document view-transition morph from the
+// clicked image. Wired declaratively:
+//   [data-shot-group] > [data-shot] (data-title, data-caption, data-tall)
+//     img[data-full], optional [data-morph], and a [data-enlarge] button.
+---
+
+<dialog class="slb" id="slb" aria-label="Image viewer">
+  <button type="button" class="slb-close" aria-label="Close image viewer">✕</button>
+
+  <div class="slb-stage">
+    <img class="slb-img" alt="" tabindex="0" role="button" aria-pressed="false" aria-keyshortcuts="+ - 0" />
+  </div>
+  <div class="slb-tall" tabindex="0" role="region" aria-label="Full page, scrollable">
+    <img class="slb-tall-img" alt="" />
+  </div>
+
+  <div class="slb-footer">
+    <div class="slb-caption">
+      <span class="slb-title"></span>
+      <span class="slb-line"></span>
+      <span class="slb-hint">Click image to zoom</span>
+    </div>
+    <div class="slb-nav">
+      <button type="button" class="slb-arrow" data-step="-1" aria-label="Previous image">←</button>
+      <span class="slb-counter" aria-live="polite"></span>
+      <button type="button" class="slb-arrow" data-step="1" aria-label="Next image">→</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { reducedMotion } from '../../utils/showcase';
+
+  interface Item {
+    el: HTMLElement;
+    img: HTMLImageElement;
+    morph: HTMLElement;
+    opener: HTMLElement | null;
+    title: string;
+    caption: string;
+    tall: boolean;
+  }
+
+  const root = document.documentElement;
+  let items: Item[] = [];
+  let cur = 0;
+
+  // A morph during a router navigation would fight the page transition
+  document.addEventListener('astro:before-preparation', () => { root.dataset.navigating = ''; });
+  document.addEventListener('astro:after-swap', () => { delete root.dataset.navigating; });
+
+  const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
+  const dlg = () => $<HTMLDialogElement>('#slb');
+
+  const OPENER = '[data-enlarge]:not([aria-hidden="true"])';
+
+  function collect(group: Element): Item[] {
+    return Array.from(group.querySelectorAll<HTMLElement>('[data-shot]')).map((el) => {
+      const img = el.querySelector<HTMLImageElement>('img[data-full]')!;
+      return {
+        el,
+        img,
+        morph: el.querySelector<HTMLElement>('[data-morph]') ?? img,
+        // Keyboard-reachable opener only (mouse-only overlays are aria-hidden)
+        opener: el.querySelector<HTMLElement>(OPENER) ?? el.closest('[data-shot-group]')?.querySelector<HTMLElement>(OPENER) ?? null,
+        title: el.dataset.title ?? '',
+        caption: el.dataset.caption ?? '',
+        tall: el.hasAttribute('data-tall'),
+      };
+    });
+  }
+
+  const canMorph = () =>
+    'startViewTransition' in document && !reducedMotion() && !('navigating' in root.dataset);
+
+  const inView = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight && r.width > 0;
+  };
+
+  // Click-to-zoom: the origin tracks the pointer within the unscaled stage,
+  // so the point under the pointer stays put and the edges are reachable
+  let zoomed = false;
+  let ox = 50, oy = 50;
+  const touch = () => matchMedia('(hover: none)').matches;
+  const zimg = () => $<HTMLImageElement>('.slb-img');
+  const origin = (x: number, y: number) => {
+    const c = (v: number) => Math.min(100, Math.max(0, v));
+    ox = c(x); oy = c(y);
+    zimg().style.transformOrigin = `${ox}% ${oy}%`;
+  };
+  function aim(x: number, y: number) {
+    const r = $<HTMLElement>('.slb-stage').getBoundingClientRect();
+    origin(((x - r.left) / r.width) * 100, ((y - r.top) / r.height) * 100);
+  }
+  function setZoom(on: boolean, x?: number, y?: number, instant = false) {
+    zoomed = on;
+    const img = zimg();
+    if (!img) return;
+    if (on) {
+      if (x === undefined || y === undefined) origin(50, 50); else aim(x, y);
+      // Up to the source's own pixels: 2x on desktop, up to 3x on small screens
+      img.style.setProperty('--z', String(Math.min(3, Math.max(2, img.naturalWidth / Math.max(1, img.clientWidth)))));
+    }
+    if (instant) img.style.transition = 'none';
+    img.classList.toggle('is-zoomed', on);
+    img.setAttribute('aria-pressed', String(on));
+    if (instant) { img.offsetWidth; img.style.transition = ''; }
+    const verb = touch() ? 'Tap' : 'Click';
+    $<HTMLElement>('.slb-hint').textContent = on ? `${verb} again to exit zoom` : `${verb} image to zoom`;
+  }
+
+  /** The element inside the dialog that the image morphs into */
+  const target = () => (items[cur].tall ? $<HTMLElement>('.slb-tall') : $<HTMLElement>('.slb-img'));
+
+  async function render() {
+    setZoom(false, undefined, undefined, true);
+    const it = items[cur];
+    const d = dlg();
+    d.classList.toggle('is-tall', it.tall);
+    d.classList.toggle('is-multi', items.length > 1);
+    const img = it.tall ? $<HTMLImageElement>('.slb-tall-img') : $<HTMLImageElement>('.slb-img');
+    // Start from the decoded thumbnail so the morph has pixels, then upgrade.
+    // A phone crop has a different shape, so use the uncropped fallback, decoded first so it can't jump.
+    const cropped = it.img.hasAttribute('data-mobile-crop') && matchMedia('(max-width: 640px)').matches;
+    const first = cropped ? it.img.getAttribute('src')! : it.img.currentSrc || it.img.src;
+    if (cropped) {
+      const pre = new Image();
+      pre.src = first;
+      try { await pre.decode(); } catch { /* shown when ready */ }
+      if (items[cur] !== it) return;
+    }
+    img.src = first;
+    img.alt = it.img.alt;
+    if (!it.tall) img.setAttribute('aria-label', `Zoom: ${it.img.alt}`);
+    $<HTMLElement>('.slb-title').textContent = it.title;
+    $<HTMLElement>('.slb-line').textContent = it.caption;
+    $<HTMLElement>('.slb-counter').textContent = items.length > 1 ? `${cur + 1} / ${items.length}` : '';
+    if (it.tall) $<HTMLElement>('.slb-tall').scrollTop = 0;
+    const full = it.img.dataset.full;
+    if (full && img.src !== full) {
+      const pre = new Image();
+      pre.src = full;
+      pre.decode().then(() => { if (items[cur] === it) img.src = full; }).catch(() => {});
+    }
+    try { await img.decode(); } catch { /* shown when ready */ }
+  }
+
+  async function morph(update: () => void | Promise<void>, from: HTMLElement, to: () => HTMLElement) {
+    root.classList.add('vt-lightbox');
+    from.style.viewTransitionName = 'shot-morph';
+    const t = (document as any).startViewTransition(async () => {
+      from.style.viewTransitionName = '';
+      await update();
+      to().style.viewTransitionName = 'shot-morph';
+    });
+    t.finished.finally(() => {
+      to().style.viewTransitionName = '';
+      root.classList.remove('vt-lightbox');
+    });
+    await t.updateCallbackDone;
+  }
+
+  async function open(group: Element, index: number) {
+    items = collect(group);
+    cur = index;
+    const d = dlg();
+    const show = async () => {
+      await render();
+      d.showModal();
+      $<HTMLElement>('.slb-close').focus();
+    };
+    if (canMorph()) {
+      d.classList.remove('fade');
+      await morph(show, items[cur].morph, target);
+    }
+    else {
+      d.classList.toggle('fade', !reducedMotion());
+      await show();
+    }
+  }
+
+  function close(instant = false) {
+    const d = dlg();
+    if (!d?.open) return;
+    setZoom(false, undefined, undefined, true);
+    const it = items[cur];
+    const done = () => {
+      d.close();
+      // Focus the control for the image now shown, without a smooth scroll
+      it.opener?.focus({ preventScroll: true });
+    };
+    // After stepping, bring the shown image into view first so the morph lands on it
+    if (!instant && !inView(it.morph)) it.morph.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (!instant && canMorph() && inView(it.morph)) morph(done, target(), () => it.morph);
+    else done();
+  }
+
+  function step(dir: number) {
+    if (items.length < 2 || items[cur].tall) return;
+    cur = (cur + dir + items.length) % items.length;
+    render();
+  }
+
+  // Delegated once at module level so router swaps need no re-wiring
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLElement>('[data-enlarge]');
+    if (btn) {
+      const group = btn.closest('[data-shot-group]');
+      if (!group) return;
+      const shot = btn.closest('[data-shot]') ?? group.querySelector('[data-shot]');
+      const all = Array.from(group.querySelectorAll('[data-shot]'));
+      open(group, Math.max(0, all.indexOf(shot!)));
+      return;
+    }
+    const d = dlg();
+    if (!d?.open) return;
+    if ((e.target as Element).closest('.slb-img') && !items[cur]?.tall) setZoom(!zoomed, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+    else if ((e.target as Element).closest('.slb-close')) close();
+    else if ((e.target as Element).closest('.slb-arrow')) step(Number((e.target as Element).closest<HTMLElement>('.slb-arrow')!.dataset.step));
+    else if (e.target === d) close();
+  });
+
+  // Escape: run our close (with the reverse morph) instead of the native one
+  document.addEventListener('cancel', (e) => {
+    if (e.target === dlg()) { e.preventDefault(); close(); }
+  }, true);
+
+  const PAN: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
+  document.addEventListener('keydown', (e) => {
+    const d = dlg();
+    if (!d?.open || items[cur]?.tall) return;
+    const onImg = e.target === zimg();
+    if (onImg && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setZoom(!zoomed); return; }
+    if (e.key === '+' || e.key === '=') { setZoom(true); return; }
+    if (zoomed && (e.key === '-' || e.key === '0')) { setZoom(false); return; }
+    // Arrows pan while zoomed, otherwise step between images
+    if (zoomed && PAN[e.key]) { e.preventDefault(); origin(ox + PAN[e.key][0], oy + PAN[e.key][1]); return; }
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    // Mouse follows freely; touch pans while the finger is down
+    if (zoomed && dlg()?.open && (e.pointerType === 'mouse' || e.buttons)) aim(e.clientX, e.clientY);
+  });
+
+  // Single-finger horizontal swipes only, so pinch-zoom still works
+  let sx = 0, sy = 0, multi = false;
+  document.addEventListener('touchstart', (e) => {
+    if (!dlg()?.open) return;
+    multi = e.touches.length > 1;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!dlg()?.open || multi || zoomed || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  document.addEventListener('astro:before-swap', () => close(true));
+</script>
+
+<style>
+  /* Lock the page behind the open dialog without a scrollbar jump */
+  :global(html:has(.slb)) { scrollbar-gutter: stable; }
+  :global(html:has(.slb[open])) { overflow: hidden; }
+
+  .slb {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 16px 24px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+
+  .slb[open] { display: flex; }
+
+  .slb::backdrop {
+    background: var(--scrim);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .slb.fade[open],
+    .slb.fade[open]::backdrop { animation: slb-in 0.2s ease both; }
+  }
+
+  @keyframes slb-in { from { opacity: 0; } }
+
+  .slb-close {
+    position: absolute;
+    top: 20px; right: 20px;
+    width: 44px; height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--text-dim);
+    font-size: 16px; cursor: pointer;
+    display: grid; place-items: center;
+    z-index: 1;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .slb-close:hover { border-color: var(--accent-text); color: var(--accent-text); }
+
+  /* Leaves room for the footer (~64px) and close button; clips the zoomed image */
+  .slb-stage {
+    max-width: calc(100vw - 120px);
+    max-height: calc(100svh - 112px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 8px;
+  }
+
+  .slb-img {
+    max-width: 100%;
+    max-height: calc(100svh - 112px);
+    width: auto;
+    height: auto;
+    border-radius: 8px;
+    object-fit: contain;
+    cursor: zoom-in;
+  }
+
+  /* Ring on the stage, so it isn't scaled or clipped when zoomed */
+  .slb-img:focus-visible { outline: none; }
+  .slb-stage:has(.slb-img:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* pinch-zoom keeps pinch available while one finger pans the zoomed image */
+  .slb-img.is-zoomed { transform: scale(var(--z, 2)); cursor: zoom-out; touch-action: pinch-zoom; border-radius: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-rm])) .slb-img { transition: transform 0.3s var(--ease-smooth); }
+  }
+
+  .slb-hint {
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .slb.is-tall .slb-hint { display: none; }
+
+  .slb-tall { display: none; }
+
+  .slb.is-tall .slb-stage { display: none; }
+
+  .slb.is-tall .slb-tall {
+    display: block;
+    width: min(1100px, 92vw);
+    height: calc(100vh - 160px);
+    height: calc(100svh - 160px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .slb-tall-img { width: 100%; height: auto; }
+
+  .slb-footer {
+    width: 100%;
+    max-width: 760px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .slb-caption { display: flex; flex-direction: column; gap: 4px; }
+
+  .slb-title {
+    font-family: var(--font-display);
+    font-size: 15px; font-weight: 800;
+  }
+
+  .slb-line {
+    font-family: var(--font-longform);
+    font-size: 15px;
+    font-style: italic;
+    color: var(--text-muted);
+  }
+
+  .slb-nav { display: none; align-items: center; gap: 12px; }
+  .slb.is-multi:not(.is-tall) .slb-nav { display: flex; }
+
+  .slb-arrow {
+    width: 44px; height: 44px;
+    border: 1px solid var(--border-accent);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--accent-text);
+    font-size: 15px; cursor: pointer;
+    display: grid; place-items: center;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .slb-arrow:hover { border-color: var(--accent-text); background: var(--accent-glow); }
+
+  .slb-counter {
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; color: var(--text-dim); letter-spacing: 0.16em;
+    min-width: 48px; text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .slb { padding: 16px; }
+    .slb-stage { max-width: 100%; }
+    .slb-footer { flex-direction: column; align-items: flex-start; }
+    .slb-nav { align-self: center; }
+  }
+</style>

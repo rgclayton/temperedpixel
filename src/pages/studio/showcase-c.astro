@@ -1,0 +1,39 @@
+---
+// Lab C, "Inspector": each screenshot is a spec plate with a rail of chips
+// that spotlight the decisions behind it.
+import ShowcaseLab from '../../components/showcase/ShowcaseLab.astro';
+import InspectorPlate from '../../components/showcase/InspectorPlate.astro';
+import InspectorScroll from '../../components/showcase/InspectorScroll.astro';
+import { otto, adobe } from '../../data/showcase-lab';
+---
+
+<ShowcaseLab variant="c">
+  <section class="showcase ic-otto" slot="otto" aria-labelledby="ic-otto-h" data-shot-group>
+    <h2 id="ic-otto-h" class="showcase-h2">Screenshots</h2>
+    <div class="ic-plates">
+      {otto.map((s, i) => (
+        <InspectorPlate shot={s} no={i + 1} id={`ic-plate-${i + 1}`} product="Otto" />
+      ))}
+    </div>
+  </section>
+
+  <section class="showcase ic-adobe" slot="adobe" aria-labelledby="ic-adobe-h">
+    <h2 id="ic-adobe-h" class="showcase-h2">Adobe.com screenshots</h2>
+    <InspectorScroll shot={adobe} no={1} id="ic-adobe" plate="Adobe.com / Home" />
+  </section>
+</ShowcaseLab>
+
+<style>
+  .ic-plates {
+    display: flex;
+    flex-direction: column;
+    gap: 72px;
+  }
+
+  .ic-otto { margin-top: 24px; }
+  .ic-adobe { margin-top: 24px; }
+
+  @media (max-width: 640px) {
+    .ic-plates { gap: 56px; }
+  }
+</style>

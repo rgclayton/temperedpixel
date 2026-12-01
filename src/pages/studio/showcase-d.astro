@@ -1,0 +1,33 @@
+---
+// Lab D, "Hybrid": Inspector plates with every note visible in the rail,
+// and a browser bar on the tall Adobe scroll.
+import ShowcaseLab from '../../components/showcase/ShowcaseLab.astro';
+import InspectorPlate from '../../components/showcase/InspectorPlate.astro';
+import InspectorScroll from '../../components/showcase/InspectorScroll.astro';
+import { otto, adobe } from '../../data/showcase-lab';
+---
+
+<ShowcaseLab variant="d">
+  <section class="showcase hd-otto" slot="otto" aria-labelledby="hd-otto-h" data-shot-group>
+    <h2 id="hd-otto-h" class="showcase-h2">Screenshots</h2>
+    <div class="hd-plates">
+      {otto.map((s, i) => (
+        <InspectorPlate shot={s} no={i + 1} id={`hd-plate-${i + 1}`} product="Otto" layout="list" />
+      ))}
+    </div>
+  </section>
+
+  <section class="showcase hd-adobe" slot="adobe" aria-labelledby="hd-adobe-h">
+    <h2 id="hd-adobe-h" class="showcase-h2">Adobe.com screenshots</h2>
+    <InspectorScroll shot={adobe} no={1} id="hd-adobe" plate="Adobe.com / Home" layout="list" chrome="browser" />
+  </section>
+</ShowcaseLab>
+
+<style>
+  .hd-plates { display: flex; flex-direction: column; gap: 72px; }
+  .hd-otto, .hd-adobe { margin-top: 24px; }
+
+  @media (max-width: 1099px) {
+    .hd-plates { gap: 56px; }
+  }
+</style>

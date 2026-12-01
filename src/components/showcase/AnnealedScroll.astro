@@ -1,0 +1,314 @@
+---
+// Annealed: the Adobe full-page scroll in a glass browser bar whose bottom
+// line heats straw → violet with scroll progress, plus a ≥240px chapter rail.
+// The rail is the image's long description; the current chapter gets
+// aria-current="step" (no aria-live, so nothing chatters while scrolling).
+import ScrollShot from './ScrollShot.astro';
+import type { Shot } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  id: string;
+}
+
+const { shot, id } = Astro.props;
+const notesId = `${id}-notes`;
+---
+
+<div class="an-stage" data-an-scroll>
+  <figure class="an-sfig">
+    <figcaption class="an-scap">
+      <span class="an-snum">Full page</span>
+      <span class="an-stext">
+        <span class="an-stitle">{shot.title}</span>
+        <span class="an-sline">{shot.caption}</span>
+      </span>
+      <span class="an-sheat" aria-hidden="true"></span>
+    </figcaption>
+
+    <ScrollShot
+      shot={shot}
+      id={id}
+      label={shot.title}
+      class="an-ss"
+      describedBy={notesId}
+      sizes="(min-width: 1180px) 800px, (min-width: 641px) calc(100vw - 2 * clamp(20px, 4vw, 48px)), calc(100vw - 40px)"
+    >
+      <div class="an-browser" slot="chrome" aria-hidden="true">
+        <span class="an-dots"><i></i><i></i><i></i></span>
+        <span class="an-url">{shot.url ?? 'adobe.com'}</span>
+        <span class="an-prog"></span>
+      </div>
+      <div class="an-frame-fx" slot="frame" aria-hidden="true">
+        <span class="an-strip"><span class="an-strip-n"></span><span class="an-strip-t"></span></span>
+      </div>
+    </ScrollShot>
+  </figure>
+
+  <aside class="an-rail" aria-labelledby={`${id}-rail-h`}>
+    <div class="an-rail-in">
+      <h3 class="an-rail-h" id={`${id}-rail-h`}>On this page</h3>
+      <ol class="an-chapters" id={notesId}>
+        {shot.callouts.map((c, i) => (
+          <li class="an-ch" data-y={c.y}>
+            <span class="an-ch-n" aria-hidden="true">{i + 1}</span>
+            <span class="an-ch-body">
+              <span class="an-ch-label">{c.label}</span>
+              <span class="an-ch-note">{c.note}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </aside>
+</div>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { initScrollPan, onMotionChange, type ScrollPan } from '../../utils/showcase';
+
+  onPageReady(() => {
+    document.querySelectorAll<HTMLElement>('[data-an-scroll]').forEach((stage) => {
+      const track = stage.querySelector<HTMLElement>('[data-pan-track]');
+      if (!track) return;
+      const items = Array.from(stage.querySelectorAll<HTMLElement>('.an-ch'));
+      const ys = items.map((li) => Number(li.dataset.y));
+      const n = stage.querySelector<HTMLElement>('.an-strip-n')!;
+      const t = stage.querySelector<HTMLElement>('.an-strip-t')!;
+      let cur = -2;
+      const set = (i: number) => {
+        if (i === cur) return;
+        cur = i;
+        items.forEach((li, k) => {
+          if (k === i) li.setAttribute('aria-current', 'step');
+          else li.removeAttribute('aria-current');
+          li.toggleAttribute('data-past', i >= 0 && k < i);
+        });
+        n.textContent = i >= 0 ? String(i + 1) : '';
+        t.textContent = i >= 0 ? items[i].querySelector('.an-ch-label')!.textContent : '';
+      };
+      // initScrollPan calls back synchronously, before `pan` is assigned
+      let pan: ScrollPan | undefined;
+      const sync = () => set(pan?.live() ? pan.chapterAt(ys) : -1);
+      pan = initScrollPan(track, sync);
+      sync();
+      // Pan doesn't report progress once it falls back to static, so resync here
+      const ac = new AbortController();
+      onMotionChange(() => (track.isConnected ? sync() : ac.abort()), ac.signal);
+    });
+  });
+</script>
+
+<style>
+  .an-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 0 40px;
+  }
+
+  .an-sfig { margin: 0; min-width: 0; }
+
+  .an-scap {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 20px;
+    margin-bottom: 20px;
+  }
+
+  .an-snum {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--temper-straw);
+    padding-top: 4px;
+  }
+
+  :global([data-theme='light']) .an-snum,
+  :global([data-theme='light']) .an-ch {
+    --an-num: color-mix(in oklab, var(--temper-bronze) 55%, var(--text));
+  }
+
+  :global([data-theme='light']) .an-snum { color: var(--an-num); }
+
+  .an-stext { display: flex; flex-direction: column; gap: 2px; }
+  .an-stitle { font-family: var(--font-body); font-size: 15px; font-weight: 500; color: var(--text); }
+  .an-sline { font-family: var(--font-longform); font-size: 15px; line-height: 1.55; color: var(--text-muted); }
+
+  .an-sheat {
+    grid-column: 1 / -1;
+    height: 1px;
+    margin-top: 8px;
+    background: linear-gradient(90deg, var(--temper-straw), var(--temper-bronze), var(--accent));
+  }
+
+  /* ScrollShot internals: frame geometry stays unpadded so the CSS track math holds */
+  .an-stage :global(.an-ss) {
+    --frame-h: min(78vh, 760px);
+    --ratio: 1.85;
+    --chrome-h: 36px;
+    --sticky-top: 96px;
+  }
+
+  .an-stage :global(.ss-frame) {
+    border-radius: 12px;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-shot);
+  }
+
+  .an-frame-fx {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 1px solid var(--glass-border);
+    pointer-events: none;
+  }
+
+  .an-browser {
+    position: relative;
+    flex: none;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 14px;
+    background: color-mix(in srgb, var(--bg-card) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .an-dots { display: flex; gap: 6px; }
+  .an-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-placeholder); }
+
+  .an-url {
+    flex: 0 1 280px;
+    margin-inline: auto;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    font-family: var(--font-mono); font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  /* Heats from straw to violet with --pan (0–1, set by initScrollPan) */
+  .an-prog {
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 2px;
+    background: color-mix(in oklab, var(--temper-straw), var(--accent) calc(var(--pan, 0) * 100%));
+    transform: scaleX(var(--pan, 0));
+    transform-origin: left;
+  }
+
+  :global(.ss-track:not([data-live])) .an-prog,
+  :global(.ss-track:not([data-live])) .an-strip { display: none; }
+
+  /* In-frame current chapter, below the wide layout only (the list duplicates it) */
+  .an-strip {
+    position: absolute;
+    left: 12px; bottom: 12px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 999px;
+    background: var(--marker-fill);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(8px);
+    font-family: var(--font-body); font-size: 14px; font-weight: 500;
+    color: var(--text);
+  }
+
+  .an-strip-n {
+    display: inline-grid; place-items: center;
+    width: 20px; height: 20px;
+    background: var(--temper-straw);
+    color: var(--bg);
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+  }
+
+  :global([data-theme='light']) .an-strip-n { color: var(--text); }
+
+  .an-stage :global(.ss-actions) { margin-top: 16px; }
+
+  /* Rail */
+  .an-rail-in { position: sticky; top: 96px; padding-top: 4px; }
+
+  .an-rail-h {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  .an-chapters { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+
+  .an-ch {
+    --an-num: var(--temper-straw);
+    position: relative;
+    display: flex;
+    gap: 12px;
+    padding: 10px 12px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition: background 0.3s, border-color 0.3s;
+  }
+
+  .an-ch-n {
+    flex: none;
+    display: inline-grid; place-items: center;
+    width: 20px; height: 20px;
+    margin-top: 1px;
+    font-family: var(--font-mono); font-weight: 500; font-size: 11px;
+    color: var(--an-num);
+    border: 1px solid color-mix(in srgb, var(--an-num) 45%, transparent);
+    transition: background 0.3s, color 0.3s;
+  }
+
+  .an-ch-body { display: flex; flex-direction: column; gap: 2px; }
+  .an-ch-label { font-family: var(--font-body); font-size: 14px; font-weight: 600; color: var(--text); }
+  .an-ch-note { font-size: 14px; line-height: 1.55; color: var(--text-muted); }
+
+  .an-ch[aria-current='step'] {
+    background: var(--glass);
+    border-color: var(--glass-border);
+  }
+
+  .an-ch[aria-current='step'] .an-ch-n { background: var(--an-num); color: var(--bg); }
+
+  /* Passed chapters keep AA text; only the number cools */
+  .an-ch[data-past] .an-ch-n { color: var(--text-dim); border-color: var(--border); }
+
+  .an-ch[aria-current='step']::before {
+    content: '';
+    position: absolute;
+    left: -1px; top: 10px; bottom: 10px;
+    width: 2px;
+    background: linear-gradient(var(--temper-straw), var(--temper-bronze), var(--accent));
+  }
+
+  :global(html[data-rm]) .an-ch,
+  :global(html[data-rm]) .an-ch-n { transition: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .an-ch, .an-ch-n { transition: none; }
+  }
+
+  /* Tablet and phone: frame full width, list underneath (not sticky) */
+  @media (max-width: 1099px) {
+    .an-stage { grid-template-columns: minmax(0, 1fr); }
+    .an-rail-in { position: static; padding-top: 32px; }
+    .an-chapters { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 16px; }
+    .an-strip { display: inline-flex; }
+    .an-stage :global(.an-ss) { --ratio: 1.6; }
+  }
+
+  @media (max-width: 640px) {
+    .an-stage :global(.an-ss) { --frame-h: 62svh; --ratio: 1.5; --chrome-h: 30px; --sticky-top: 80px; }
+    .an-stage :global(.ss-frame) { border-radius: 10px; }
+    .an-browser { height: 30px; gap: 10px; padding: 0 10px; }
+    .an-url { padding: 1px 10px; }
+    .an-scap { grid-template-columns: 1fr; }
+    .an-chapters { grid-template-columns: 1fr; }
+  }
+</style>

@@ -1,0 +1,376 @@
+---
+// Broadsheet scroll-through: the tall shot pans in cols 1–8 while a sticky
+// chapter column (cols 9–12) tracks the section in view. Chapters glide the
+// page there; an optional spotlight rides on the image layer.
+import ScrollShot from './ScrollShot.astro';
+import type { Shot } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  n: number;
+  id: string;
+  label: string;
+}
+
+const { shot, n, id, label } = Astro.props;
+const num = `Fig. ${String(n).padStart(2, '0')}`;
+const listId = `${id}-chapters`;
+const box = (b?: number[]) =>
+  b ? `left:${b[0] + 1}%;top:${b[1]}%;width:${b[2] - 2}%;height:${b[3]}%` : '';
+---
+
+<figure class="bss" data-bss aria-labelledby={`${id}-title`}>
+  <div class="bss-track">
+    <ScrollShot
+      shot={shot}
+      id={id}
+      label={label}
+      describedBy={listId}
+      sizes="(min-width: 1180px) 739px, (min-width: 641px) 66vw, calc(100vw - 40px)"
+    >
+      <Fragment slot="layer">
+        {shot.callouts.map((c, i) => (
+          <span class="bss-box" style={box(c.box)} data-ch={i} aria-hidden="true"></span>
+        ))}
+      </Fragment>
+      <Fragment slot="frame">
+        <span class="bss-progress" aria-hidden="true"><span></span></span>
+        <span class="bss-strip" aria-hidden="true"><span class="bss-strip-n">1</span><span class="bss-strip-t">{shot.callouts[0]?.label}</span></span>
+      </Fragment>
+    </ScrollShot>
+  </div>
+
+  <figcaption class="bss-side">
+    <div class="bss-sticky">
+      <span class="bss-rule" aria-hidden="true"></span>
+      <span class="bss-num">{num}</span>
+      <span class="bss-title" id={`${id}-title`}>{shot.title}</span>
+      <span class="bss-line">{shot.caption}</span>
+      <ol class="bss-chapters" id={listId} aria-label="Chapters">
+        {shot.callouts.map((c, i) => (
+          <li class="bss-ch">
+            <button type="button" class="bss-ch-btn" data-y={c.y} data-ch={i} data-label={c.label}>
+              <span class="bss-n" aria-hidden="true">{i + 1}</span>{c.label}
+            </button>
+            <span class="bss-note">{c.note}</span>
+          </li>
+        ))}
+      </ol>
+      <button type="button" class="bss-toggle" data-bss-spot aria-pressed="true">Chapter spotlight</button>
+    </div>
+  </figcaption>
+</figure>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { initScrollPan, reducedMotion } from '../../utils/showcase';
+
+  onPageReady(() => {
+    const root = document.querySelector<HTMLElement>('[data-bss]');
+    const track = root?.querySelector<HTMLElement>('[data-pan-track]');
+    if (!root || !track) return;
+    const ss = root.querySelector<HTMLElement>('.ss')!;
+    const items = Array.from(root.querySelectorAll<HTMLElement>('.bss-ch'));
+    const btns = Array.from(root.querySelectorAll<HTMLButtonElement>('.bss-ch-btn'));
+    const boxes = Array.from(root.querySelectorAll<HTMLElement>('.bss-box'));
+    const ys = btns.map((b) => Number(b.dataset.y));
+    const stripN = root.querySelector<HTMLElement>('.bss-strip-n')!;
+    const stripT = root.querySelector<HTMLElement>('.bss-strip-t')!;
+    let cur = -1;
+
+    const setCurrent = (i: number) => {
+      if (i === cur) return;
+      cur = i;
+      items.forEach((li, k) => (k === i ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current')));
+      boxes.forEach((b, k) => b.classList.toggle('is-on', k === i));
+      stripN.textContent = String(i + 1);
+      stripT.textContent = btns[i].dataset.label!;
+    };
+
+    // init runs the first update synchronously, before `pan` is assigned
+    let ready = false;
+    const pan = initScrollPan(track, () => { if (ready) setCurrent(pan.chapterAt(ys)); });
+    ready = true;
+    if (pan.live()) setCurrent(pan.chapterAt(ys));
+
+    // Glide ≤700ms; stops if the user scrolls (the position drifts from ours)
+    let raf = 0;
+    const glide = (to: number) => {
+      cancelAnimationFrame(raf);
+      const from = scrollY;
+      const d = to - from;
+      if (reducedMotion() || Math.abs(d) < 2) return scrollTo({ top: to, behavior: 'instant' });
+      const dur = Math.min(700, 300 + Math.abs(d) * 0.2);
+      let t0 = 0;
+      let last = from;
+      const step = (t: number) => {
+        if (!root.isConnected || Math.abs(scrollY - last) > 3) return;
+        t0 ||= t;
+        const k = Math.min(1, (t - t0) / dur);
+        last = from + d * (1 - (1 - k) ** 3);
+        scrollTo({ top: last, behavior: 'instant' });
+        if (k < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    };
+
+    root.addEventListener('click', (e) => {
+      const t = e.target as Element;
+      const b = t.closest<HTMLButtonElement>('.bss-ch-btn');
+      if (b) {
+        const i = Number(b.dataset.ch);
+        if (pan.live()) return glide(pan.scrollYFor(ys[i]));
+        // Static fallback: open the crop and jump to the section
+        const exp = ss.querySelector<HTMLButtonElement>('.ss-expand');
+        if (exp?.getAttribute('aria-expanded') === 'false') exp.click();
+        setCurrent(i);
+        const img = track.querySelector('img')!.getBoundingClientRect();
+        const nav = 80;
+        scrollTo({ top: scrollY + img.top + (img.height * ys[i]) / 100 - nav - 40, behavior: 'instant' });
+        return;
+      }
+      const tg = t.closest<HTMLButtonElement>('[data-bss-spot]');
+      if (tg) {
+        const on = tg.getAttribute('aria-pressed') !== 'true';
+        tg.setAttribute('aria-pressed', String(on));
+        root.toggleAttribute('data-nospot', !on);
+      }
+    });
+  });
+</script>
+
+<style>
+  .bss {
+    --bs-bar: var(--temper-straw);
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+
+  :global([data-theme='light']) .bss { --bs-bar: var(--temper-bronze); }
+
+  .bss-track { grid-column: 1 / 9; min-width: 0; }
+  .bss-side { grid-column: 9 / 13; min-width: 0; }
+
+  .bss-sticky {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Frame (ScrollShot internals) */
+  .bss :global(.ss) { --frame-h: min(76vh, 720px); --ratio: 1.6; }
+
+  .bss :global(.ss-frame) {
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-shot);
+    background: var(--bg-card);
+  }
+
+  .bss :global(.ss-frame)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1px var(--border-accent);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .bss :global(.ss-viewport) { border-radius: 5px; }
+
+  /* Progress hairline: heats straw → violet as the page pans */
+  .bss-progress {
+    position: absolute;
+    left: 6px; top: 10px; bottom: 10px;
+    width: 3px;
+    z-index: 3;
+    border-radius: 2px;
+    /* Two-tone so it reads over both dark and white sections */
+    background: rgb(0 0 0 / 0.55);
+    outline: 1px solid rgb(255 255 255 / 0.35);
+    overflow: hidden;
+    display: none;
+  }
+
+  .bss-progress > span {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--temper-straw), var(--temper-bronze), var(--accent));
+    clip-path: inset(0 0 calc((1 - var(--pan, 0)) * 100%) 0);
+  }
+
+  .bss :global([data-live]) .bss-progress { display: block; }
+
+  /* Chapter spotlight on the image layer, so only the image moves */
+  .bss-box {
+    position: absolute;
+    border: 2px solid var(--temper-straw);
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.6), 0 0 0 100vmax rgb(0 0 0 / 0.35);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .bss-box.is-on { opacity: 1; }
+  .bss[data-nospot] .bss-box { opacity: 0; }
+  .bss :global(.ss:not(:has([data-live]))) .bss-box { display: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bss-box { transition: opacity 0.25s; }
+  }
+
+  /* In-frame strip (tablet and phone): the current chapter, duplicated from the list */
+  .bss-strip {
+    position: absolute;
+    left: 50%; bottom: 12px;
+    translate: -50% 0;
+    z-index: 3;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--marker-fill);
+    backdrop-filter: blur(8px);
+    font-family: var(--font-body); font-size: 14px; font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  /* Caption column */
+  .bss-rule {
+    width: 48px; height: 1px;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--temper-straw), var(--temper-bronze), var(--accent));
+  }
+
+  .bss-num {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+  }
+
+  .bss-title {
+    margin-top: 6px;
+    font-family: var(--font-display);
+    font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .bss-line {
+    margin-top: 6px;
+    max-width: 32ch;
+    font-family: var(--font-longform);
+    font-size: 15px; font-style: italic; line-height: 1.6;
+    color: var(--text-muted);
+  }
+
+  .bss-chapters {
+    list-style: none;
+    margin: 20px 0 16px; padding: 0;
+    display: flex; flex-direction: column; gap: 4px;
+    width: 100%;
+  }
+
+  .bss-ch {
+    position: relative;
+    padding: 0 0 6px 14px;
+    color: var(--text-dim);
+    transition: color 0.25s;
+  }
+
+  .bss-ch::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 8px; bottom: 8px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--bs-bar);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+
+  .bss-ch[aria-current='step'] { color: var(--text); }
+  .bss-ch[aria-current='step']::before { opacity: 1; }
+
+  .bss-ch-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--font-body); font-size: 14px; font-weight: 600;
+    cursor: pointer;
+    transition: color 0.25s;
+  }
+
+  .bss-ch-btn:hover { color: var(--accent-text); }
+
+  .bss-n {
+    flex: none;
+    width: 20px; height: 20px;
+    display: inline-grid; place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--border-accent);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; line-height: 1;
+    color: var(--accent-text);
+  }
+
+  .bss-strip .bss-n { border-color: var(--accent); }
+
+  .bss-note {
+    display: block;
+    padding-left: 28px;
+    font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  }
+
+  .bss-toggle {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    color: var(--text-muted);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+
+  .bss-toggle:hover { border-color: var(--border-accent); background: var(--accent-glow); }
+  .bss-toggle[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-glow); }
+
+  /* Static fallback: no sticky column */
+  @media (prefers-reduced-motion: reduce), (max-height: 560px) {
+    .bss-sticky { position: static; }
+    .bss-toggle { display: none; }
+  }
+
+  :global(html[data-rm]) .bss-sticky { position: static; }
+  :global(html[data-rm]) .bss-toggle { display: none; }
+
+  /* Tablet: 8 centred columns, list underneath */
+  @media (max-width: 1099px) {
+    .bss-track, .bss-side { grid-column: 3 / 11; }
+    .bss-side { margin-top: 32px; }
+    .bss-sticky { position: static; }
+    .bss :global(.ss) { --frame-h: min(70vh, 720px); }
+    .bss :global([data-live]) .bss-strip { display: inline-flex; }
+    .bss-line { max-width: 60ch; }
+    .bss-chapters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  }
+
+  @media (max-width: 640px) {
+    .bss { display: block; }
+    .bss :global(.ss) { --frame-h: 64svh; --ratio: 1.5; }
+    .bss-chapters { display: flex; }
+  }
+</style>

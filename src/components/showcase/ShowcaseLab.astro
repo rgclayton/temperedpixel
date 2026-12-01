@@ -1,0 +1,203 @@
+---
+// Shared shell for the screenshot showcase lab: the project-page chrome,
+// ~600px of real prose, then the Otto and Adobe blocks from named slots.
+// The grid has named lines so showcases break out to 1120px while prose
+// stays in the 720px reading column.
+import Base from '../../layouts/Base.astro';
+import ShotLightbox from './ShotLightbox.astro';
+import LabToolbar from './LabToolbar.astro';
+import { labPages } from '../../data/showcase-lab';
+
+interface Props { variant: 'a' | 'b' | 'c' | 'd' }
+const { variant } = Astro.props;
+const page = labPages.find((p) => p.id === variant)!;
+---
+
+<Base title={`Showcase lab ${page.name}`} description="Prototype screenshot layouts." noindex>
+  <article class="detail lab-detail">
+    <a href="/studio" class="back">← Studio</a>
+
+    <header class="detail-header">
+      <p class="detail-type">Showcase lab · {page.name}</p>
+      <h1 class="detail-title">Otto</h1>
+      <div class="detail-meta">
+        <span class="meta-item">2026</span>
+        <span class="meta-item">Senior Front-End Engineer</span>
+      </div>
+    </header>
+
+    <div class="prose">
+      <h2>Overview</h2>
+      <p>When the velocity of the Site Redesign outpaced the coordination around it, things started falling through the gaps between teams: replies owed, threads stalled, context lost across three inboxes. Otto was the answer I built rather than waited for. It answers one question every morning: what do I owe people, and can I take on more, without digging through Slack, email and Teams myself to find out.</p>
+      <p>It's a small static web app paired with an agent skill that scans those three sources and turns anything that needs a follow-up into a task, or a "loop": a thread that's waiting on my reply.</p>
+      <h2>What I built</h2>
+      <p><strong>A capture/display split.</strong> The scanning skill decides what counts as a task or a loop and writes it to a local data file; the app itself (one HTML file, one CSS file, one vanilla JS file, with no framework and no build step) only ever reads and renders it. Keeping those responsibilities apart made both sides easier to get right independently.</p>
+      <p><strong>A real information architecture, not a single list.</strong> Today, Week, Later, Loops, Teams, Archive, Rejected and a dedicated Review mode. Loops are kept separate from tasks on purpose: "someone is waiting on me" and "I have work assigned" are different kinds of pressure.</p>
+    </div>
+
+    <slot name="otto" />
+
+    <div class="prose lab-bridge">
+      <h2>Also in this lab: a full-page scroll</h2>
+      <p>The Adobe.com project shows one very tall screenshot. It's included here so each layout's scroll-through can be judged in the same context.</p>
+    </div>
+
+    <slot name="adobe" />
+
+    <div class="detail-links">
+      <a href="https://github.com/rgclayton/otto-app" class="detail-link" target="_blank" rel="noopener noreferrer">GitHub →<span class="visually-hidden"> (opens in new tab)</span></a>
+    </div>
+
+    <nav class="next-project" aria-label="Next project">
+      <a href="/work/adobe-site-redesign" class="next-tile">
+        <span class="next-bg" style="background-image: url('/projects/adobe-site-redesign/cover/adobe-homepage.png')" aria-hidden="true"></span>
+        <span class="next-label">Next project</span>
+        <span class="next-title">Adobe.com Site Redesign <span aria-hidden="true">→</span></span>
+      </a>
+    </nav>
+  </article>
+
+  <ShotLightbox />
+  <LabToolbar current={variant} />
+</Base>
+
+<style>
+  .detail {
+    --wide-max: 1120px;
+    display: grid;
+    grid-template-columns:
+      [full-start] minmax(var(--gutter), 1fr)
+      [wide-start] minmax(0, calc((var(--wide-max) - var(--measure)) / 2))
+      /* The text column fills first; the wide side tracks give way */
+      [content-start] minmax(min(var(--measure), 100% - 2 * var(--gutter)), var(--measure)) [content-end]
+      minmax(0, calc((var(--wide-max) - var(--measure)) / 2)) [wide-end]
+      minmax(var(--gutter), 1fr) [full-end];
+    padding: 120px 0 160px;
+  }
+
+  .detail > :global(*) { grid-column: content; }
+  .detail > :global(.showcase) { grid-column: wide; }
+
+  .back {
+    justify-self: start;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--text-dim);
+    text-decoration: none;
+    display: inline-block;
+    margin-bottom: 48px;
+    transition: color 0.2s;
+  }
+
+  .back:hover { color: var(--accent-text); }
+
+  .detail-type {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+    margin-bottom: 10px;
+  }
+
+  .detail-title {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 6vw, 64px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  .detail-meta { display: flex; gap: 20px; margin-bottom: 48px; }
+
+  .meta-item {
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 0.08em;
+    color: var(--text-dim);
+  }
+
+  .prose {
+    font-family: var(--font-longform);
+    font-size: 17px;
+    line-height: 1.8;
+    color: var(--text-muted);
+  }
+
+  .prose h2,
+  .detail :global(.showcase-h2) {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--text);
+    margin: 48px 0 16px;
+  }
+
+  .prose p { margin-bottom: 20px; }
+  .prose > :last-child { margin-bottom: 0; }
+  .prose strong { color: var(--text); font-weight: 600; }
+
+  .lab-bridge { margin-top: 120px; }
+
+  .detail-links {
+    display: flex; gap: 20px;
+    margin-top: 96px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+  }
+
+  .detail-link {
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent-text); text-decoration: none;
+    display: inline-block; padding-block: 12px; margin-block: -12px;
+  }
+
+  .detail-link:hover { color: var(--text); }
+
+  .next-project { margin-top: 64px; grid-column: wide !important; }
+
+  .next-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    min-height: 220px;
+    padding: 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-card);
+    overflow: hidden;
+    text-decoration: none;
+  }
+
+  .next-bg { position: absolute; inset: 0; background-size: cover; background-position: left top; }
+
+  .next-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgba(17, 17, 20, 0.95) 0%, rgba(17, 17, 20, 0.8) 45%, rgba(17, 17, 20, 0.3) 100%);
+  }
+
+  .next-label, .next-title { position: relative; }
+
+  .next-label {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: #b57bff;
+  }
+
+  .next-title {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 3.5vw, 36px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: #ffffff;
+  }
+
+  @media (max-width: 640px) {
+    .detail { padding-block: 100px 140px; }
+    .next-tile { min-height: 180px; padding: 20px; }
+  }
+</style>

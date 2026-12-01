@@ -11,5 +11,5 @@ export default defineConfig({
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 
   // Keep noindex pages (the lab, 404) out of the sitemap
-  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/glass-lab)\/?$/.test(page) })],
+  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/(glass-lab|showcase-[a-z]))\/?$/.test(page) })],
 });

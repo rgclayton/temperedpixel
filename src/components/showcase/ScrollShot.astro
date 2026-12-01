@@ -1,0 +1,174 @@
+---
+// Full-page screenshot that pans inside a sticky frame as the page scrolls.
+// Track height is pure CSS, so nothing shifts when the image loads. Reduced
+// motion, short viewports (phone landscape, high zoom) and no-JS get a static
+// cropped peek with a "Show full page" disclosure.
+import ShotPicture from './ShotPicture.astro';
+import type { Shot } from '../../data/showcase-lab';
+
+interface Props {
+  shot: Shot;
+  id: string;
+  /** Accessible name for Enlarge, e.g. "Adobe.com homepage" */
+  label: string;
+  sizes?: string;
+  class?: string;
+  /** id of the element describing the image (the chapter list) */
+  describedBy?: string;
+}
+
+const { shot, id, label, sizes = '(min-width: 1180px) 730px, calc(100vw - 40px)', class: cls, describedBy } = Astro.props;
+const { src } = shot;
+---
+
+<div class:list={['ss', cls]} id={id} data-shot-group style={`--src-w: ${src.width}; --src-h: ${src.height};`}>
+  <a class="ss-skip" href={`#${id}-after`}>Skip full-page scroll</a>
+  <div
+    class="ss-track"
+    data-pan-track
+    data-shot
+    data-tall
+    data-title={shot.title}
+    data-caption={shot.caption}
+  >
+    <div class="ss-frame" data-pan-frame>
+      <slot name="chrome" />
+      <div class="ss-viewport" data-morph>
+        <div class="ss-layer" data-pan-img>
+          <ShotPicture src={src} alt={shot.alt} sizes={sizes} widths={[400, 800, 1200]} fullWidth={1920} imgAttrs={describedBy ? { 'aria-describedby': describedBy } : {}} />
+          <slot name="layer" />
+        </div>
+      </div>
+      <slot name="frame" />
+    </div>
+  </div>
+  <div class="ss-actions">
+    <button type="button" class="ss-btn ss-expand" aria-expanded="false" aria-controls={id}>Show full page</button>
+    <button type="button" class="ss-btn" data-enlarge aria-label={`Enlarge: ${label}`}>Enlarge</button>
+  </div>
+  <span id={`${id}-after`} class="ss-after" tabindex="-1"></span>
+</div>
+
+<noscript>
+  <style is:inline>
+    .ss-track { height: auto !important; }
+    .ss-frame { position: relative !important; height: auto !important; }
+    .ss-viewport { aspect-ratio: auto !important; }
+    .ss-expand { display: none !important; }
+  </style>
+</noscript>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  onPageReady(() => {
+    document.querySelectorAll<HTMLButtonElement>('.ss-expand').forEach((btn) => {
+      const root = btn.closest<HTMLElement>('.ss')!;
+      btn.addEventListener('click', () => {
+        const open = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', String(open));
+        btn.textContent = open ? 'Show less' : 'Show full page';
+        root.classList.toggle('is-expanded', open);
+      });
+    });
+  });
+</script>
+
+<style>
+  .ss {
+    /* Pages override these per layout and breakpoint */
+    --frame-h: min(76vh, 720px);
+    --ratio: 1.6;
+    --sticky-top: 96px;
+    --chrome-h: 0px;
+    container-type: inline-size;
+    position: relative;
+  }
+
+  .ss-skip {
+    position: absolute;
+    top: -40px; left: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-accent);
+    color: var(--accent-text);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    text-decoration: none;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .ss-skip:focus-visible { opacity: 1; pointer-events: auto; }
+
+  /* Track = frame + the image's overflow, scrolled at 1/ratio speed */
+  .ss-track {
+    --img-h: calc(100cqw * var(--src-h) / var(--src-w));
+    --travel: max(0px, calc(var(--img-h) - var(--frame-h) + var(--chrome-h)));
+    height: calc(var(--frame-h) + var(--travel) / var(--ratio));
+  }
+
+  .ss-frame {
+    position: sticky;
+    top: var(--sticky-top);
+    height: var(--frame-h);
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+  }
+
+  .ss-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .ss-layer { position: relative; will-change: transform; }
+
+  .ss-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .ss-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border-accent);
+    background: transparent;
+    color: var(--accent-text);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .ss-btn:hover { border-color: var(--accent-text); background: var(--accent-glow); }
+
+  .ss-expand { display: none; }
+
+  .ss-after { display: block; height: 0; }
+  .ss-after:focus { outline: none; }
+
+  /* Static fallback: same rules for the OS setting, short viewports and the lab override */
+  @media (prefers-reduced-motion: reduce), (max-height: 560px) {
+    .ss-skip { display: none; }
+    .ss-track { height: auto; }
+    .ss-frame { position: relative; top: auto; height: auto; }
+    .ss-viewport { flex: none; aspect-ratio: 4 / 5; }
+    .ss.is-expanded .ss-viewport { aspect-ratio: auto; }
+    .ss-layer { transform: none !important; will-change: auto; }
+    .ss-expand { display: inline-flex; align-items: center; }
+  }
+
+  :global(html[data-rm]) .ss-skip { display: none; }
+  :global(html[data-rm]) .ss-track { height: auto; }
+  :global(html[data-rm]) .ss-frame { position: relative; top: auto; height: auto; }
+  :global(html[data-rm]) .ss-viewport { flex: none; aspect-ratio: 4 / 5; }
+  :global(html[data-rm]) .ss.is-expanded .ss-viewport { aspect-ratio: auto; }
+  :global(html[data-rm]) .ss-layer { transform: none !important; will-change: auto; }
+  :global(html[data-rm]) .ss-expand { display: inline-flex; align-items: center; }
+</style>

@@ -1,0 +1,227 @@
+---
+// Lab B, "Annealed": centred glass mats with a heat line that draws in once
+// per figure, visible note lists, and the Adobe scroll in a glass browser
+// bar with a chapter rail. The pixel resolve on Fig. 01 is an opt-in toggle
+// so it can be judged; it's cut from the recommended spec.
+import ShowcaseLab from '../../components/showcase/ShowcaseLab.astro';
+import AnnealedFigure from '../../components/showcase/AnnealedFigure.astro';
+import AnnealedScroll from '../../components/showcase/AnnealedScroll.astro';
+import { otto, adobe } from '../../data/showcase-lab';
+
+const SIZES = {
+  lead: '(min-width: 1100px) 934px, calc(100vw - 2 * clamp(20px, 4vw, 48px) - 26px)',
+  pair: '(min-width: 1100px) 444px, (min-width: 641px) calc(50vw - clamp(20px, 4vw, 48px) - 38px), calc(100vw - 58px)',
+};
+---
+
+<ShowcaseLab variant="b">
+  <section class="showcase an-sec" slot="otto" aria-labelledby="otto-h">
+    <h2 id="otto-h" class="showcase-h2">Screenshots</h2>
+
+    <div class="an-lab" role="group" aria-label="Lab option">
+      <button type="button" class="an-lab-btn" data-an-pixel aria-pressed="false" data-hit-area>
+        Pixel resolve on Fig. 01
+      </button>
+      <span class="an-lab-note">Off by default, and never under reduced motion or on phones. Replays when switched on.</span>
+    </div>
+
+    <div class="an-otto" data-shot-group>
+      {otto.map((s, i) => (
+        <AnnealedFigure
+          shot={s}
+          index={i}
+          total={otto.length}
+          project="Otto"
+          sizes={s.layout === 'pair' ? SIZES.pair : SIZES.lead}
+        />
+      ))}
+    </div>
+  </section>
+
+  <section class="showcase an-sec" slot="adobe" aria-labelledby="adobe-h">
+    <h2 id="adobe-h" class="showcase-h2">Adobe.com homepage</h2>
+    <AnnealedScroll shot={adobe} id="adobe-b" />
+  </section>
+</ShowcaseLab>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { reducedMotion, onMotionChange } from '../../utils/showcase';
+
+  const phone = () => matchMedia('(max-width: 640px)').matches;
+
+  /** Covers the Fig. 01 image with --bg cells that clear in random order */
+  function pixelResolve(media: HTMLElement) {
+    if (reducedMotion() || phone()) return;
+    media.querySelector('.an-px')?.remove();
+    const { width: w, height: h } = media.getBoundingClientRect();
+    const c = document.createElement('canvas');
+    c.className = 'an-px';
+    c.setAttribute('aria-hidden', 'true');
+    c.width = Math.ceil(w);
+    c.height = Math.ceil(h);
+    media.append(c);
+    const ctx = c.getContext('2d')!;
+    const S = 16, cols = Math.ceil(w / S), rows = Math.ceil(h / S);
+    const cells = Array.from({ length: cols * rows }, (_, i) => i);
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg');
+    ctx.fillRect(0, 0, c.width, c.height);
+    const STEPS = 10, DUR = 520;
+    let done = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (!c.isConnected) return;
+      const step = Math.min(STEPS, Math.floor(((now - t0) / DUR) * STEPS) + 1);
+      const upto = Math.round((step / STEPS) * cells.length);
+      for (; done < upto; done++) {
+        const k = cells[done];
+        ctx.clearRect((k % cols) * S, ((k / cols) | 0) * S, S, S);
+      }
+      if (step < STEPS) requestAnimationFrame(tick);
+      else c.remove();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  onPageReady(() => {
+    const figs = Array.from(document.querySelectorAll<HTMLElement>('.an-fig'));
+    if (!figs.length) return;
+    const btn = document.querySelector<HTMLButtonElement>('[data-an-pixel]');
+    const lead = figs[0].querySelector<HTMLElement>('.an-media')!;
+    const pixelOn = () => btn?.getAttribute('aria-pressed') === 'true';
+
+    // Clicking the image is a shortcut for its Enlarge button
+    figs.forEach((f) => f.querySelector('.an-media')!.addEventListener('click', () => {
+      f.querySelector<HTMLButtonElement>('[data-enlarge]')!.click();
+    }));
+
+    btn?.addEventListener('click', () => {
+      const on = !pixelOn();
+      btn.setAttribute('aria-pressed', String(on));
+      if (on) pixelResolve(lead);
+    });
+
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const f = e.target as HTMLElement;
+        f.classList.remove('an-pending');
+        f.classList.add('is-in');
+        if (f === figs[0] && pixelOn()) pixelResolve(lead);
+        io.unobserve(f);
+      }
+    }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
+
+    const arm = () => {
+      if (!figs[0].isConnected) return io.disconnect();
+      if (reducedMotion()) {
+        io.disconnect();
+        figs.forEach((f) => f.classList.remove('an-pending'));
+        lead.querySelector('.an-px')?.remove();
+        return;
+      }
+      // Only hide figures still below the fold, so nothing on screen blinks out
+      figs.forEach((f) => {
+        if (f.classList.contains('is-in')) return;
+        if (f.getBoundingClientRect().top > innerHeight) f.classList.add('an-pending');
+        io.observe(f);
+      });
+    };
+    arm();
+    const ac = new AbortController();
+    onMotionChange(() => (figs[0].isConnected ? arm() : ac.abort()), ac.signal);
+  });
+</script>
+
+<style>
+  .an-sec { margin-top: 24px; }
+
+  .an-otto,
+  .an-lab {
+    max-width: var(--measure-wide);
+    margin-inline: auto;
+  }
+
+  .an-otto {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 80px 24px;
+  }
+
+  .an-otto > :global(.an-lead) { grid-column: 1 / -1; }
+
+  .an-sec :global(.showcase-h2) {
+    max-width: var(--measure-wide);
+    margin-inline: auto;
+  }
+
+  .an-lab {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-bottom: 32px;
+  }
+
+  .an-lab-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 0 14px 0 10px;
+    border-radius: 999px;
+    border: 1px dashed var(--border-accent);
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+
+  .an-lab-btn::before { content: ''; position: absolute; inset: -6px 0; }
+
+  .an-lab-btn::after {
+    content: 'Off';
+    order: -1;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+  }
+
+  .an-lab-btn[aria-pressed='true'] { color: var(--text); border-style: solid; border-color: var(--accent); }
+  .an-lab-btn[aria-pressed='true']::after { content: 'On'; background: var(--accent-glow); color: var(--accent-text); }
+  .an-lab-btn:hover { color: var(--text); border-color: var(--accent-text); }
+
+  .an-lab-note { font-size: 14px; color: var(--text-dim); }
+
+  :global(.an-px) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* No pixel resolve under reduced motion or on phones */
+  @media (prefers-reduced-motion: reduce), (max-width: 640px) {
+    .an-lab { display: none; }
+  }
+
+  :global(html[data-rm]) .an-lab { display: none; }
+
+  @media (max-width: 1099px) {
+    .an-otto { gap: 56px 20px; }
+  }
+
+  @media (max-width: 640px) {
+    .an-otto { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  }
+</style>

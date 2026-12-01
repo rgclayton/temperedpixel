@@ -1,0 +1,193 @@
+---
+// Fixed lab controls shared by the /studio/showcase-* pages. State persists
+// in sessionStorage so switching between A/B/C keeps the same conditions.
+import { labPages } from '../../data/showcase-lab';
+
+interface Props { current: string }
+const { current } = Astro.props;
+---
+
+<details class="lab-tb" open aria-label="Lab controls">
+  <summary class="lab-tb-sum">Showcase lab</summary>
+  <div class="lab-tb-body">
+    <nav class="lab-tb-row" aria-label="Lab variants">
+      {labPages.map((p) => (
+        <a href={p.path} class="lab-tb-link" aria-current={p.id === current ? 'page' : undefined}>{p.name}</a>
+      ))}
+    </nav>
+    <div class="lab-tb-row" role="group" aria-label="Conditions">
+      <button type="button" class="lab-tb-btn" data-lab="theme" aria-pressed="false">Light theme</button>
+      <button type="button" class="lab-tb-btn" data-lab="rm" aria-pressed="false">Reduced motion</button>
+      <button type="button" class="lab-tb-btn" data-lab="tabs" aria-pressed="false">Tab order</button>
+      <button type="button" class="lab-tb-btn" data-lab="hit" aria-pressed="false">Hit areas</button>
+    </div>
+    <p class="lab-tb-readout">
+      CLS <b data-read="cls">0</b> · Images <b data-read="img">0</b> KB · JS <b data-read="js">0</b> KB
+    </p>
+  </div>
+</details>
+<div class="lab-tab-layer" aria-hidden="true"></div>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+
+  type State = { theme: boolean; rm: boolean; tabs: boolean; hit: boolean };
+  const KEY = 'showcase-lab';
+  const read = (): State => {
+    try { return { theme: false, rm: false, tabs: false, hit: false, ...JSON.parse(sessionStorage.getItem(KEY) || '{}') }; }
+    catch { return { theme: false, rm: false, tabs: false, hit: false }; }
+  };
+
+  function apply(s: State) {
+    const h = document.documentElement;
+    if (s.theme) h.dataset.theme = 'light'; else delete h.dataset.theme;
+    h.toggleAttribute('data-rm', s.rm);
+    h.toggleAttribute('data-hit', s.hit);
+    document.querySelectorAll<HTMLButtonElement>('[data-lab]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(s[b.dataset.lab as keyof State]));
+    });
+    drawTabs(s.tabs);
+  }
+
+  // Numbers every focusable in reading order (document coords, redrawn on scroll)
+  let tabsOn = false;
+  let raf = 0;
+  function drawTabs(on: boolean) {
+    tabsOn = on;
+    const layer = document.querySelector<HTMLElement>('.lab-tab-layer');
+    if (!layer) return;
+    layer.replaceChildren();
+    if (!on) return;
+    const els = Array.from(document.querySelectorAll<HTMLElement>(
+      'main a[href], main button, main [tabindex]:not([tabindex="-1"]), main summary, main input, main select'
+    )).filter((el) => !el.closest('.lab-tb') && el.offsetParent !== null);
+    els.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) return;
+      const b = document.createElement('span');
+      b.className = 'lab-tab-badge';
+      b.textContent = String(i + 1);
+      b.style.left = `${r.left + scrollX}px`;
+      b.style.top = `${r.top + scrollY}px`;
+      layer.append(b);
+    });
+  }
+  addEventListener('scroll', () => {
+    if (tabsOn && !raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(true); });
+  }, { passive: true });
+
+  // Readout: CLS, image and script bytes so far
+  let cls = 0;
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as any[]) if (!e.hadRecentInput) cls += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  } catch { /* unsupported */ }
+  const bytes = (re: RegExp) => (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    .filter((r) => re.test(new URL(r.name).pathname))
+    .reduce((n, r) => n + (r.transferSize || r.encodedBodySize || 0), 0);
+  setInterval(() => {
+    const set = (k: string, v: string) => { const el = document.querySelector(`[data-read="${k}"]`); if (el) el.textContent = v; };
+    set('cls', cls.toFixed(3));
+    set('img', String(Math.round(bytes(/\.(avif|webp|png|jpe?g)$/i) / 1024)));
+    set('js', String(Math.round(bytes(/\.m?js$/i) / 1024)));
+  }, 1000);
+
+  document.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-lab]');
+    if (!b) return;
+    const s = read();
+    const k = b.dataset.lab as keyof State;
+    s[k] = !s[k];
+    sessionStorage.setItem(KEY, JSON.stringify(s));
+    apply(s);
+  });
+
+  // The router resets <html> attributes on each swap
+  document.addEventListener('astro:after-swap', () => apply(read()));
+  onPageReady(() => {
+    apply(read());
+    // Start collapsed on phones so it doesn't cover the layout being judged
+    if (matchMedia('(max-width: 640px)').matches) document.querySelector('.lab-tb')?.removeAttribute('open');
+  });
+</script>
+
+<style>
+  .lab-tb {
+    position: fixed;
+    left: 16px; bottom: 16px;
+    z-index: 150;
+    max-width: min(440px, calc(100vw - 32px));
+    background: var(--bg-card);
+    border: 1px solid var(--border-accent);
+    border-radius: 10px;
+    box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.6);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .lab-tb-sum {
+    padding: 10px 14px;
+    cursor: pointer;
+    color: var(--accent-text);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .lab-tb-body { padding: 0 14px 12px; display: grid; gap: 8px; }
+  .lab-tb-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .lab-tb-link,
+  .lab-tb-btn {
+    min-height: 32px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .lab-tb-link[aria-current='page'],
+  .lab-tb-btn[aria-pressed='true'] {
+    color: var(--text);
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .lab-tb-readout { color: var(--text-dim); }
+  .lab-tb-readout b { color: var(--text); font-weight: 500; }
+
+  .lab-tab-layer { position: absolute; inset: 0 auto auto 0; z-index: 140; pointer-events: none; }
+
+  :global(.lab-tab-badge) {
+    position: absolute;
+    transform: translate(-6px, -6px);
+    min-width: 18px; height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--temper-straw);
+    color: var(--bg);
+    font: 500 10px/18px var(--font-mono);
+    text-align: center;
+  }
+
+  :global(html[data-hit] main :is(a, button, [tabindex]:not([tabindex='-1']))) {
+    outline: 1px dashed var(--temper-straw);
+    outline-offset: 0;
+  }
+
+  :global(html[data-hit] main [data-hit-area]::before) {
+    outline: 1px dashed var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .lab-tb { left: 8px; bottom: 8px; }
+    .lab-tb:not([open]) { max-width: max-content; }
+  }
+</style>

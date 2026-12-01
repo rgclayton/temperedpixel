@@ -1,0 +1,253 @@
+---
+// Inspector rail: plate number, title, description, numbered chips and a
+// note slot. "spot" chips toggle a spotlight (aria-pressed, live note);
+// "chapter" chips glide the page and track the current chapter
+// (aria-current="step", no live region since scrolling also updates it).
+import type { Callout } from '../../data/showcase-lab';
+
+interface Props {
+  no: number;
+  title: string;
+  caption: string;
+  callouts: Callout[];
+  id: string;
+  kind: 'spot' | 'chapter';
+  /** "list" shows every note in the rail; "chips" reveals one note on select */
+  layout?: 'chips' | 'list';
+  /** Replaces the "Plate NN" kicker */
+  kicker?: string;
+}
+
+const { no, title, caption, callouts, id, kind, layout = 'chips', kicker } = Astro.props;
+const list = layout === 'list';
+// Stacked spot lists swap to a static legend (the image may be off-screen when a row is tapped)
+const legend = list && kind === 'spot';
+const pad = (n: number) => String(n).padStart(2, '0');
+---
+
+<figcaption class="ir">
+  <div class="ir-head">
+    <p class="ir-kicker">{kicker ?? `Plate ${pad(no)}`}</p>
+    <h3 class="ir-title">{title}</h3>
+    <p class="ir-desc">{caption}</p>
+  </div>
+  <div class="ir-ctrl">
+    <ol class:list={['ir-chips', { 'ir-list': list, 'is-chapters': list && kind === 'chapter', 'ir-spots': legend }]} id={`${id}-list`} aria-label={kind === 'chapter' ? `${title} chapters` : `${title} callouts`}>
+      {callouts.map((c, i) => (
+        <li>
+          <button
+            type="button"
+            class="ds-chip"
+            style={`--k: ${i}`}
+            data-hit-area
+            data-i={i}
+            data-label={c.label}
+            data-note={c.note}
+            data-box={c.box?.join(',')}
+            data-y={c.y}
+            aria-pressed={kind === 'spot' ? 'false' : undefined}
+          >
+            <span class="ds-chip-icon" aria-hidden="true">{i + 1}</span>
+            {list ? (
+              <span class="ir-item-text">
+                <span class="ds-chip-label">{c.label}</span>
+                <span class="ir-item-note">{c.note}</span>
+              </span>
+            ) : <span class="ds-chip-label">{c.label}</span>}
+          </button>
+          {!list && <span class="ir-li-note">{c.note}</span>}
+        </li>
+      ))}
+    </ol>
+    {legend && (
+      <ol class="ir-legend" aria-label={`${title} callouts`}>
+        {callouts.map((c, i) => (
+          <li>
+            <span class="ds-chip-icon" aria-hidden="true">{i + 1}</span>
+            <span class="ir-item-text">
+              <span class="ir-legend-label">{c.label}</span>
+              <span class="ir-item-note">{c.note}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    )}
+    {!list && <p class="ds-note" aria-live={kind === 'spot' ? 'polite' : undefined}></p>}
+  </div>
+</figcaption>
+
+<noscript>
+  <style is:inline>
+    .ir-li-note { position: static !important; width: auto !important; height: auto !important; clip: auto !important; display: block; margin: 4px 0 8px; }
+    .ds-note { display: none; }
+  </style>
+</noscript>
+
+<style>
+  .ir {
+    --hint: var(--temper-straw);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  :global([data-theme='light']) .ir { --hint: var(--temper-bronze); }
+
+  /* Stacked rows read as boxes when they glow, so tone the hint down */
+  @media (max-width: 1099px) {
+    .ir { --hint: color-mix(in srgb, var(--temper-straw) 50%, var(--border)); }
+    :global([data-theme='light']) .ir { --hint: color-mix(in srgb, var(--temper-bronze) 50%, var(--border)); }
+  }
+
+  .ir-kicker {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+    margin: 0 0 10px;
+  }
+
+  .ir-title {
+    font-family: var(--font-display);
+    font-size: 20px; font-weight: 800; letter-spacing: -0.02em;
+    color: var(--text);
+    margin: 0 0 8px;
+  }
+
+  .ir-desc {
+    font-family: var(--font-longform);
+    font-size: 15px; line-height: 1.6;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .ir-chips {
+    list-style: none;
+    margin: 0; padding: 0;
+    display: flex; flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ir-li-note {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* Mirrors DiffSlider's .ds-chip, tokenised for both themes, without the icon scale */
+  .ds-chip {
+    position: relative;
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 36px;
+    font-family: var(--font-body); font-size: 14px; font-weight: 500;
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+    border-radius: 999px;
+    padding: 6px 14px 6px 7px;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+
+  /* 44px hit area; 8px row gap keeps neighbours from overlapping */
+  .ds-chip::before { content: ''; position: absolute; inset: -4px 0; }
+
+  .ds-chip-icon {
+    display: grid; place-items: center;
+    width: 20px; height: 20px;
+    border: 1.5px solid var(--accent-text);
+    border-radius: 50%;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+    color: var(--text);
+    transition: border-color 0.25s, background 0.25s;
+  }
+
+  .ds-chip:hover, .ds-chip.is-hot {
+    border-color: var(--border-accent);
+    background: var(--accent-glow);
+  }
+
+  .ds-chip:hover .ds-chip-icon, .ds-chip.is-hot .ds-chip-icon { border-color: var(--accent); }
+
+  .ds-chip[aria-pressed='true'], .ds-chip[aria-current='step'] {
+    color: var(--accent-text);
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .ds-chip[aria-pressed='true'] .ds-chip-icon,
+  .ds-chip[aria-current='step'] .ds-chip-icon { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+  .ds-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes chip-hint {
+      40% {
+        border-color: var(--hint);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--hint) 14%, transparent), 0 0 18px color-mix(in srgb, var(--hint) 25%, transparent);
+      }
+    }
+    :global(html:not([data-rm])) .ir-chips.is-hinting .ds-chip:not([aria-pressed='true']) {
+      animation: chip-hint 1.1s var(--ease-smooth) calc(var(--k) * 0.16s) both;
+    }
+  }
+
+  .ds-note {
+    min-height: 3lh;
+    margin: 12px 0 0;
+    font-family: var(--font-body);
+    font-size: 14px; line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  .ds-note:empty::before {
+    content: 'Select a callout to spotlight it.';
+    color: var(--text-dim);
+  }
+
+  /* List layout: full-width rows with the note always visible */
+  .ir-list { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+  .ir-list .ds-chip {
+    width: 100%;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+  }
+  .ir-list .ds-chip::before { inset: 0; }
+  .ir-list .ds-chip-icon { flex: none; margin-top: 1px; }
+  .ir-item-text { display: grid; gap: 2px; }
+  .ir-item-note {
+    font-size: 13px; font-weight: 400; line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  /* Chapters scroll by on their own, so only the current one shows its note (keeps the sticky rail short) */
+  :global(.is-js) .is-chapters .ds-chip:not([aria-current='step']) .ir-item-note { display: none; }
+
+  /* Tablet: title block and controls side by side under the stage */
+  @media (min-width: 641px) and (max-width: 1099px) {
+    .ir { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+    .ir-list { gap: 2px; }
+    .ir-list .ds-chip { padding-block: 8px; }
+  }
+
+  .ir-legend { display: none; }
+
+  /* Stacked: plain numbered legend instead of spotlight buttons */
+  @media (max-width: 1099px) {
+    .ir-spots { display: none; }
+    .ir-legend {
+      list-style: none;
+      margin: 0; padding: 0;
+      display: grid; gap: 14px;
+    }
+    .ir-legend li { display: flex; align-items: flex-start; gap: 12px; }
+    .ir-legend .ds-chip-icon { flex: none; margin-top: 1px; }
+    .ir-legend-label { font-size: 14px; font-weight: 500; color: var(--text); }
+  }
+</style>
