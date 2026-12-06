@@ -20,7 +20,7 @@ Platform engineering only works if the people using the platform can actually us
 
 **Documentation** — written guides and references for the authoring and Global Web Production community, covering new blocks, authoring workflows, and platform capabilities as they ship. Written for people who need to act on the information, not for people who already understand it.
 
-**AI-assisted documentation** — an [agent workflow](/work/ai-assisted-tooling) now drafts authoring guides from component code, then has a separate agent rebuild the examples from the written instructions alone to prove they work. Dozens of guides have gone through the workflow, which now produces several per day compared with roughly one per day by hand.
+**AI-assisted documentation** — an [agent workflow](/work/ai-assisted-tooling/) now drafts authoring guides from component code, then has a separate agent rebuild the examples from the written instructions alone to prove they work. Dozens of guides have gone through the workflow, which now produces several per day compared with roughly one per day by hand.
 
 **Live demos** — bi-weekly sessions that walk content authors through new platform features in real time, on real pages. The format keeps the feedback loop short: if something is confusing in a demo, it gets fixed before it becomes a support request.
 

@@ -86,8 +86,8 @@ export const adobe: Shot = {
 };
 
 export const labPages = [
-  { id: 'a', path: '/studio/showcase-a', name: 'A. Broadsheet' },
-  { id: 'b', path: '/studio/showcase-b', name: 'B. Annealed' },
-  { id: 'c', path: '/studio/showcase-c', name: 'C. Inspector' },
-  { id: 'd', path: '/studio/showcase-d', name: 'D. Hybrid' },
+  { id: 'a', path: '/studio/showcase-a/', name: 'A. Broadsheet' },
+  { id: 'b', path: '/studio/showcase-b/', name: 'B. Annealed' },
+  { id: 'c', path: '/studio/showcase-c/', name: 'C. Inspector' },
+  { id: 'd', path: '/studio/showcase-d/', name: 'D. Hybrid' },
 ] as const;

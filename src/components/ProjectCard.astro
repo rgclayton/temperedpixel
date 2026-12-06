@@ -44,7 +44,7 @@ const {
   <div class="card-inner">
     <p class="card-type">{[type === 'design' && 'Design', year].filter(Boolean).join(' · ')}{placeholder ? ' · Coming soon' : ''}</p>
     <h2 class="card-title">
-      {placeholder ? title : <a href={`/work/${slug}`} class="card-link">{title}</a>}
+      {placeholder ? title : <a href={`/work/${slug}/`} class="card-link">{title}</a>}
     </h2>
     <p class="card-desc">{summary}</p>
     {tags.length > 0 && (

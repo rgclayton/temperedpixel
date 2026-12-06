@@ -33,7 +33,7 @@ The goal was never to automate judgment away. It was to take the repetitive, wel
 
 **Faster component delivery** — the same AI-assisted approach has shortened component builds from weeks to days, while engineering judgment and code review stay with the team.
 
-[Otto](/work/otto) is the personal side of the same approach: an agent-assisted tracker that scans Slack, email, and Teams for anything that needs a follow-up.
+[Otto](/work/otto/) is the personal side of the same approach: an agent-assisted tracker that scans Slack, email, and Teams for anything that needs a follow-up.
 
 ## What I've learned
 
