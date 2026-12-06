@@ -1,6 +1,6 @@
 ---
 import { getImage } from 'astro:assets';
-import type { HeroPhoto } from '../utils/hero-photos';
+import type { HeroPhoto } from '../data/photos';
 
 interface Props {
   photos?: HeroPhoto[];
@@ -20,12 +20,13 @@ const hasPhotos = photos.length > 0;
 const WIDTHS = [640, 960, 1280, 1920, 2560];
 const CROP_AR = 2 / 3;
 const CROP_WIDTHS = [480, 720, 960, 1280];
-const photoSets = await Promise.all(photos.map(async ({ image }) => {
+const photoSets = await Promise.all(photos.map(async ({ image, focus }) => {
   const ar = image.width / image.height;
   const max = Math.min(image.width, WIDTHS[WIDTHS.length - 1]);
   const widths = [...WIDTHS.filter((w) => w < max), max];
   const full = {
     ar,
+    focus,
     sizes: await Promise.all(widths.map(async (width) =>
       [width, (await getImage({ src: image, width, format: 'webp', quality: 80 })).src] as const)),
   };
@@ -68,8 +69,11 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
           var list = JSON.parse(el.dataset.photos);
           // Keep the same photo while browsing, but re-pick its size for this viewport
           if (window.__heroIndex == null) window.__heroIndex = Math.floor(Math.random() * list.length);
-          window.__heroPhoto = window.__heroPick(list[window.__heroIndex % list.length], el);
+          var set = list[window.__heroIndex % list.length];
+          window.__heroPhoto = window.__heroPick(set, el);
+          window.__heroFocus = set[0].focus;
           el.style.backgroundImage = "url('" + window.__heroPhoto + "')";
+          if (set[0].focus) el.style.backgroundPosition = set[0].focus[0] + '% ' + set[0].focus[1] + '%';
         })();
       </script>
       {gl && (
@@ -127,10 +131,11 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
   import { createHeroGL, type HeroEffect, type HeroGL } from '../utils/hero-gl';
   import { createTextHeat, type TextHeat, type TextHeatMode } from '../utils/text-heat';
 
-  type HeroPhotoSet = { ar: number; sizes: [number, string][] }[];
+  type HeroPhotoSet = { ar: number; sizes: [number, string][]; focus?: [number, number] }[];
   type HeroWindow = Window & {
     __heroPhoto?: string;
     __heroIndex?: number;
+    __heroFocus?: [number, number];
     __heroPick?: (set: HeroPhotoSet, box: { offsetWidth: number; offsetHeight: number }) => string;
     __heroGL?: HeroGL | null;
     __textHeat?: TextHeat | null;
@@ -167,6 +172,7 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
     const release = () => hero.classList.remove('hold-text');
     heroGL = w.__heroGL = createHeroGL(canvas, w.__heroPhoto, {
       effect: canvas.dataset.effect as HeroEffect,
+      focus: w.__heroFocus,
       // False if the 2.5s fallback already showed the photo, so it doesn't reveal twice
       intro: () => hero.classList.contains('hold-text'),
       ambient: !finePointer,
@@ -200,10 +206,13 @@ const photoSets = await Promise.all(photos.map(async ({ image }) => {
     if (!el?.dataset.photos) return;
     const list: HeroPhotoSet[] = JSON.parse(el.dataset.photos);
     w.__heroIndex ??= pickRandomIndex(list.length);
-    const src = w.__heroPick?.(list[w.__heroIndex % list.length], { offsetWidth: 0, offsetHeight: 0 });
+    const set = list[w.__heroIndex % list.length];
+    const src = w.__heroPick?.(set, { offsetWidth: 0, offsetHeight: 0 });
     if (!src) return;
     w.__heroPhoto = src;
+    w.__heroFocus = set[0].focus;
     el.style.backgroundImage = `url('${w.__heroPhoto}')`;
+    if (set[0].focus) el.style.backgroundPosition = `${set[0].focus[0]}% ${set[0].focus[1]}%`;
   });
 
   // Start now on first load (astro:page-load waits for every image on the page)

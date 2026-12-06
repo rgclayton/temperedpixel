@@ -27,6 +27,8 @@ interface Options {
   introMs?: number;
   /** 0-1: how far into the intro to call onIntroCue */
   introCue?: number;
+  /** Crop focus [x%, y%] from top-left, matching the CSS background-position */
+  focus?: [number, number];
 }
 
 const INTRO_MS: Record<HeroEffect, number> = { lens: 2600, heat: 2400, pixel: 2000, combo: 2000, forge: 1500 };
@@ -54,17 +56,18 @@ uniform vec2 uPointer;
 uniform vec2 uVel;
 uniform float uPresence;
 uniform float uDpr;
+uniform vec2 uFocus;
 
 const vec3 STRAW = vec3(0.941, 0.843, 0.549);
 const vec3 BRONZE = vec3(0.788, 0.541, 0.294);
 const vec3 PURPLE = vec3(0.635, 0.349, 1.0);
 const vec3 BG = vec3(0.067, 0.067, 0.078);
 
-// Same crop as CSS background-size: cover, centred
+// Same crop as CSS background-size: cover at background-position uFocus
 vec2 cover(vec2 uv) {
   float rs = uRes.x / uRes.y, ri = uImgSize.x / uImgSize.y;
   vec2 s = rs > ri ? vec2(1.0, ri / rs) : vec2(rs / ri, 1.0);
-  return (uv - 0.5) * s + 0.5;
+  return uv * s + (1.0 - s) * uFocus;
 }
 vec3 img(vec2 uv) { return texture(uImage, cover(uv)).rgb; }
 // Mip level that averages one block of bs device pixels. Explicit, because
@@ -380,6 +383,7 @@ export function createHeroGL(canvas: HTMLCanvasElement, src: string, opts: Optio
   let introPending = false;
   let introMs = opts.introMs;
   let introCue = opts.introCue ?? 1;
+  const focus = opts.focus ?? [50, 50];
 
   const onMove = (e: PointerEvent) => {
     if (ambient) return;
@@ -476,6 +480,7 @@ export function createHeroGL(canvas: HTMLCanvasElement, src: string, opts: Optio
     gl.uniform1i(prog.u('uHeat'), 1);
     gl.uniform2f(prog.u('uRes'), canvas.width, canvas.height);
     gl.uniform2f(prog.u('uImgSize'), imgSize[0], imgSize[1]);
+    gl.uniform2f(prog.u('uFocus'), focus[0] / 100, 1 - focus[1] / 100);
     gl.uniform1f(prog.u('uTime'), t);
     gl.uniform1f(prog.u('uIntro'), effect === 'combo' && intro >= 1 ? sheen : intro);
     gl.uniform2f(prog.u('uPointer'), pos.x, pos.y);
