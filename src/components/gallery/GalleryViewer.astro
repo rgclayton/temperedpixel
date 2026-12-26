@@ -1,0 +1,114 @@
+---
+// Full-screen photo viewer shared by the gallery concepts. src/utils/gallery/viewer.ts drives it.
+// With WebGL the canvas paints the scrim and photo; otherwise the <img> is shown.
+---
+
+<dialog class="gv" aria-label="Photo viewer">
+  <canvas class="gv-canvas" aria-hidden="true"></canvas>
+  <div class="gv-figure">
+    <img class="gv-img" alt="" decoding="async" />
+  </div>
+  <p class="visually-hidden" aria-live="polite" data-gv-live></p>
+  <button type="button" class="gv-close" aria-label="Close photo viewer" autofocus>✕</button>
+  <div class="gv-nav">
+    <button type="button" class="gv-arrow" data-gv-step="-1" aria-label="Previous photo">←</button>
+    <span class="gv-count" aria-hidden="true" data-gv-count></span>
+    <button type="button" class="gv-arrow" data-gv-step="1" aria-label="Next photo">→</button>
+  </div>
+</dialog>
+
+<style>
+  .gv {
+    position: fixed;
+    inset: 0;
+    /* 100% rather than 100vw, which runs under a visible page scrollbar */
+    width: 100%; height: 100%;
+    max-width: none; max-height: none;
+    margin: 0; padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  .gv::backdrop { background: var(--scrim); }
+  .gv.is-gl::backdrop { background: transparent; }
+
+  .gv-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    display: none;
+    touch-action: none;
+  }
+  .gv.is-gl .gv-canvas { display: block; }
+
+  /* Matches photoArea() in viewer.ts */
+  .gv-figure {
+    position: absolute;
+    inset: 72px 24px 96px;
+    display: grid;
+    /* A sized track, so the image's max-height: 100% has something to resolve against */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    pointer-events: none;
+  }
+
+  /* Faint edge so dark photos stand off the backdrop; matches uEdge in shaders.ts */
+  .gv-img {
+    max-width: 100%; max-height: 100%;
+    outline: 1px solid rgba(255, 255, 255, 0.16);
+    outline-offset: -1px;
+    object-fit: contain;
+    transition: opacity 0.35s var(--ease-smooth);
+  }
+  .gv-img.is-swapping { opacity: 0; }
+  .gv.is-gl .gv-img { opacity: 0; }
+
+  .gv-close {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: rgba(17, 17, 20, 0.6);
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .gv-close:hover { border-color: var(--accent-text); color: var(--accent-text); }
+
+  .gv-nav {
+    position: absolute;
+    left: 50%; bottom: 24px;
+    translate: -50% 0;
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .gv-arrow {
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border-accent);
+    border-radius: 50%;
+    background: rgba(17, 17, 20, 0.6);
+    color: var(--accent-text);
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .gv-arrow:hover { border-color: var(--accent-text); background: var(--accent-glow); }
+
+  .gv-count {
+    min-width: 64px;
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 0.16em;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  @media (min-width: 768px) {
+    .gv-figure { inset: 72px 72px 96px; }
+  }
+</style>

@@ -1,0 +1,447 @@
+---
+import Base from '../../layouts/Base.astro';
+import GalleryViewer from '../../components/gallery/GalleryViewer.astro';
+import { galleryPhotos } from '../../data/photos';
+import { buildGalleryItems } from '../../utils/gallery/images';
+import { masonry } from '../../utils/gallery/layout';
+
+// Unlisted prototype: compare three WebGL gallery ideas before one goes into Studio
+const items = await buildGalleryItems(galleryPhotos);
+const data = JSON.stringify(items.map(({ srcset: _, ...it }) => it));
+
+const concepts = [
+  { id: 'a', label: 'A. Tempered grid', note: 'A masonry grid like the wall, redrawn in WebGL. Pick a hover style below; fast scrolling bends the sheet.' },
+  { id: 'b', label: 'B. Infinite wall', note: 'An endless wall that drifts. Drag to explore; a lens bulges as it moves. Tab through photos with the keyboard.' },
+  { id: 'c', label: 'C. Film strip', note: 'One photo at a time with a WebGL transition between them. Swipe, use the arrows or pick a thumbnail.' },
+] as const;
+const transitions = [
+  { id: 'temper', label: 'Temper' },
+  { id: 'heat', label: 'Heat wipe' },
+  { id: 'liquid', label: 'Liquid' },
+] as const;
+const hovers = [
+  { id: 'spotlight', label: 'Spotlight' },
+  { id: 'heat', label: 'Heat' },
+  { id: 'lens', label: 'Lens' },
+] as const;
+const sliders = [
+  { id: 'heat', label: 'Heat', min: 0, max: 2, step: 0.1, value: 1 },
+  { id: 'heatSize', label: 'Size', min: 60, max: 320, step: 10, value: 160 },
+  { id: 'tilt', label: 'Tilt', min: 0, max: 2, step: 0.1, value: 1 },
+  { id: 'light', label: 'Light', min: 0, max: 2, step: 0.1, value: 1 },
+  { id: 'dim', label: 'Dim others', min: 0, max: 1, step: 0.05, value: 0.5 },
+  { id: 'bend', label: 'Bend', min: 0, max: 2, step: 0.1, value: 1 },
+  { id: 'bulge', label: 'Bulge', min: 0, max: 3, step: 0.1, value: 1 },
+  { id: 'transitionMs', label: 'Transition', min: 400, max: 1800, step: 50, value: 900 },
+];
+const sizes = '(min-width: 1400px) 250px, (min-width: 1200px) 20vw, (min-width: 950px) 25vw, (min-width: 650px) 33vw, 50vw';
+
+// Masonry like the wall: natural aspect ratios in columns. Placed at build time for each
+// column count; CSS container queries pick one. Must match --unit and --gap-units below.
+const UNIT = 200;
+const GAP_UNITS = 13;
+const layouts = [2, 3, 4, 5].map((n) => masonry(items.map((it) => it.ar), n, UNIT, GAP_UNITS));
+const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
+  [`--c${k + 2}`, l[i].col],
+  [`--r${k + 2}`, l[i].row],
+]).concat([['--span', layouts[0][i].span]])));
+---
+
+<Base title="Gallery lab" description="Prototype WebGL photo galleries." noindex>
+  <div class="lab-page" data-items={data}>
+    <header class="intro">
+      <p class="eyebrow">Studio lab</p>
+      <h1 class="heading">Gallery lab</h1>
+      <p class="lede">Three WebGL gallery ideas over the same {items.length} photos. Pick one in the panel. Every concept opens the same full-screen viewer.</p>
+    </header>
+
+    <p class="fallback-note" hidden>The wall needs WebGL and motion, so this is the plain grid it falls back to.</p>
+
+    <section class="ga" data-concept="a" aria-label="Tempered grid">
+      <div class="ga-wrap">
+        <ul class="ga-grid" role="list">
+          {items.map((it, i) => (
+            <li class="ga-tile" style={tileVars[i]}>
+              <button type="button" class="ga-btn" data-index={i}>
+                <img src={it.thumb} srcset={it.srcset} sizes={sizes} alt={it.alt} loading="lazy" decoding="async" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <canvas class="ga-canvas" aria-hidden="true"></canvas>
+      </div>
+    </section>
+
+    <section class="gb" data-concept="b" aria-label="Infinite wall" hidden>
+      <div class="gb-stage">
+        <canvas class="gb-canvas" aria-hidden="true"></canvas>
+        <p class="gb-hint" aria-hidden="true">Drag to explore</p>
+      </div>
+      <ul class="visually-hidden" role="list">
+        {items.map((it, i) => <li><button type="button" data-index={i}>{it.alt}</button></li>)}
+      </ul>
+    </section>
+
+    <section class="gc" data-concept="c" aria-label="Film strip" hidden>
+      <button type="button" class="gc-stage" data-stage>
+        <canvas class="gc-canvas" aria-hidden="true"></canvas>
+        <img class="gc-img" alt="" decoding="async" />
+      </button>
+      <div class="gc-controls">
+        <button type="button" class="gc-arrow" data-step="-1" aria-label="Previous photo">←</button>
+        <span class="gc-count" data-count></span>
+        <button type="button" class="gc-arrow" data-step="1" aria-label="Next photo">→</button>
+      </div>
+      <ul class="gc-strip" role="list">
+        {items.map((it, i) => (
+          <li>
+            <button type="button" class="gc-thumb" data-index={i} aria-label={`Show photo ${i + 1}: ${it.alt}`}>
+              <img src={it.thumb} alt="" loading="lazy" decoding="async" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+
+  <GalleryViewer />
+
+  <details class="lab" open>
+    <summary class="lab-title">Gallery lab</summary>
+    <div class="lab-body">
+      <div class="lab-row" role="group" aria-label="Concept">
+        {concepts.map((c, i) => (
+          <button type="button" class="lab-btn" data-concept-btn={c.id} data-note={c.note} aria-pressed={String(i === 0) as 'true' | 'false'}>{c.label}</button>
+        ))}
+      </div>
+      <p class="lab-note" aria-live="polite">{concepts[0].note}</p>
+      <div class="lab-row" role="group" aria-label="Hover">
+        <span class="lab-label">Hover</span>
+        {hovers.map((h, i) => (
+          <button type="button" class="lab-btn" data-hover={h.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{h.label}</button>
+        ))}
+      </div>
+      <div class="lab-row" role="group" aria-label="Transition">
+        <span class="lab-label">Transition</span>
+        {transitions.map((t, i) => (
+          <button type="button" class="lab-btn" data-transition={t.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{t.label}</button>
+        ))}
+      </div>
+      {sliders.map((s) => (
+        <label class="lab-slider">
+          <span>{s.label}</span>
+          <input type="range" data-tune={s.id} min={s.min} max={s.max} step={s.step} value={s.value} />
+          <output>{s.value}</output>
+        </label>
+      ))}
+      <p class="lab-status"><span data-gl-status></span> · <a data-gl-toggle href="?gl=0">Plain mode</a></p>
+    </div>
+  </details>
+</Base>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { readItems, tuning, wantsGL, type HoverMode, type TransitionMode } from '../../utils/gallery/render';
+  import { createViewer, type Viewer } from '../../utils/gallery/viewer';
+  import { createGrid, type Concept } from '../../utils/gallery/grid';
+  import { createWall } from '../../utils/gallery/wall';
+  import { createStrip } from '../../utils/gallery/strip';
+
+  type Id = 'a' | 'b' | 'c';
+  const makers = { a: createGrid, b: createWall, c: createStrip };
+  let viewer: Viewer | null = null;
+  let current: Concept | null = null;
+
+  function teardown() {
+    current?.destroy();
+    current = null;
+    viewer?.destroy();
+    viewer = null;
+  }
+  document.addEventListener('astro:before-swap', teardown);
+
+  // Single-choice button group
+  function group(lab: HTMLElement, attr: string, onPick: (value: string) => void) {
+    const btns = lab.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`);
+    btns.forEach((btn) => btn.addEventListener('click', () => {
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      onPick(btn.getAttribute(`data-${attr}`)!);
+    }));
+    return btns;
+  }
+
+  onPageReady(() => {
+    const page = document.querySelector<HTMLElement>('.lab-page');
+    const lab = document.querySelector<HTMLElement>('.lab');
+    if (!page || !lab) return;
+    teardown();
+
+    const items = readItems(page);
+    const gl = wantsGL();
+    viewer = createViewer(document.querySelector<HTMLDialogElement>('.gv')!, items, gl);
+    const sections = Object.fromEntries((['a', 'b', 'c'] as Id[]).map((id) => [id, page.querySelector<HTMLElement>(`[data-concept="${id}"]`)!])) as Record<Id, HTMLElement>;
+    const fallbackNote = page.querySelector<HTMLElement>('.fallback-note')!;
+    const note = lab.querySelector<HTMLElement>('.lab-note')!;
+
+    function show(id: Id) {
+      current?.destroy();
+      // The wall has no plain version; the grid stands in
+      const real: Id = id === 'b' && !gl ? 'a' : id;
+      (Object.keys(sections) as Id[]).forEach((k) => { sections[k].hidden = k !== real; });
+      fallbackNote.hidden = real === id;
+      current = makers[real](sections[real], items, viewer!, gl);
+      viewer!.setHost(current.host);
+      const url = new URL(location.href);
+      url.searchParams.set('c', id);
+      history.replaceState(history.state, '', url);
+    }
+
+    const conceptBtns = group(lab, 'concept-btn', (id) => {
+      note.textContent = lab.querySelector<HTMLElement>(`[data-concept-btn="${id}"]`)?.dataset.note ?? '';
+      show(id as Id);
+    });
+    group(lab, 'transition', (id) => { tuning.transition = id as TransitionMode; });
+    group(lab, 'hover', (id) => { tuning.hover = id as HoverMode; });
+
+    lab.querySelectorAll<HTMLInputElement>('[data-tune]').forEach((input) => {
+      const key = input.dataset.tune as keyof typeof tuning;
+      input.addEventListener('input', () => {
+        (tuning as Record<string, unknown>)[key] = Number(input.value);
+        input.nextElementSibling!.textContent = input.value;
+      });
+      (tuning as Record<string, unknown>)[key] = Number(input.value);
+    });
+
+    // Plain mode toggles ?gl=0 and keeps the concept
+    const status = lab.querySelector<HTMLElement>('[data-gl-status]')!;
+    const toggle = lab.querySelector<HTMLAnchorElement>('[data-gl-toggle]')!;
+    const plainUrl = new URL(location.href);
+    if (gl) { status.textContent = 'WebGL on'; plainUrl.searchParams.set('gl', '0'); toggle.textContent = 'Plain mode'; }
+    else { status.textContent = 'WebGL off (plain mode or reduced motion)'; plainUrl.searchParams.delete('gl'); toggle.textContent = 'WebGL mode'; }
+    toggle.href = plainUrl.pathname + plainUrl.search;
+
+    const start = (new URLSearchParams(location.search).get('c') ?? 'a') as Id;
+    const btn = [...conceptBtns].find((b) => b.dataset.conceptBtn === start) ?? conceptBtns[0];
+    btn.click();
+  });
+</script>
+
+<style>
+  /* Clip keeps the grid canvas bleed from adding a horizontal scrollbar on narrow screens */
+  .lab-page { padding: 120px var(--page-inline) 160px; overflow-x: clip; }
+
+  .intro { max-width: 640px; margin-bottom: 40px; }
+  .eyebrow {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+    margin-bottom: 12px;
+  }
+  .heading { font-size: clamp(36px, 5vw, 56px); letter-spacing: -0.03em; margin-bottom: 16px; }
+  .lede { color: var(--text-muted); }
+
+  .fallback-note {
+    margin-bottom: 20px;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em;
+    color: var(--text-dim);
+  }
+
+  /* A: Tempered grid */
+  .ga-wrap { position: relative; container-type: inline-size; isolation: isolate; }
+  /* Masonry: a row is 1/200 of a column and gaps are 13 rows (6.5% of a column), so
+     tile heights follow each photo's aspect ratio. Positions come from the frontmatter. */
+  .ga-grid {
+    --cols: 2;
+    --unit: calc(100cqi / (var(--cols) * 200 + (var(--cols) - 1) * 13));
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-auto-rows: var(--unit);
+    column-gap: calc(var(--unit) * 13);
+    list-style: none;
+    margin: 0; padding: 0;
+  }
+  .ga-tile { grid-column: var(--c2); grid-row: var(--r2) / span var(--span); }
+  @container (min-width: 600px) {
+    .ga-grid { --cols: 3; }
+    .ga-tile { grid-column: var(--c3); grid-row: var(--r3) / span var(--span); }
+  }
+  @container (min-width: 900px) {
+    .ga-grid { --cols: 4; }
+    .ga-tile { grid-column: var(--c4); grid-row: var(--r4) / span var(--span); }
+  }
+  @container (min-width: 1150px) {
+    .ga-grid { --cols: 5; }
+    .ga-tile { grid-column: var(--c5); grid-row: var(--r5) / span var(--span); }
+  }
+
+  .ga-btn {
+    display: block;
+    width: 100%; height: calc(100% - var(--unit) * 13);
+    padding: 0; border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--bg-card);
+    cursor: zoom-in;
+  }
+  .ga-btn img {
+    display: block;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transition: opacity 0.3s var(--ease-smooth), filter 0.3s var(--ease-smooth);
+  }
+  .ga:not(.is-gl) .ga-btn:hover img { filter: brightness(1.1); }
+  .ga.is-gl .ga-btn { background: transparent; }
+  .ga.is-gl .ga-btn img { opacity: 0; }
+  .ga.is-gl .ga-btn.is-plain img { opacity: 1; }
+
+  /* Bleeds past the grid so lifted, tilted edge tiles aren't clipped; matches BLEED in grid.ts */
+  .ga-canvas {
+    display: none;
+    position: absolute;
+    left: -24px; top: 0;
+    width: calc(100% + 48px); height: 100vh;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .ga.is-gl .ga-canvas { display: block; }
+
+  /* B: Infinite wall */
+  .gb-stage {
+    position: relative;
+    height: max(420px, min(100svh - 160px, 900px));
+    margin-inline: calc(var(--page-inline) * -1);
+    overflow: hidden;
+  }
+  .gb-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    touch-action: pan-y;
+    cursor: grab;
+  }
+  .gb.is-dragging .gb-canvas { cursor: grabbing; }
+  .gb-hint {
+    position: absolute;
+    left: 50%; bottom: 16px;
+    translate: -50% 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(17, 17, 20, 0.7);
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  /* C: Film strip */
+  .gc-stage {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: clamp(320px, 62svh, 720px);
+    padding: 0; border: 0;
+    background: none;
+    cursor: zoom-in;
+    touch-action: pan-y;
+  }
+  .gc-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gc.is-gl .gc-canvas { display: block; }
+  .gc-img {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    transition: opacity 0.35s var(--ease-smooth);
+  }
+  .gc-img.is-swapping, .gc.is-gl .gc-img { opacity: 0; }
+
+  .gc-controls { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+  .gc-arrow {
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border-accent);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--accent-text);
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .gc-arrow:hover { border-color: var(--accent-text); background: var(--accent-glow); }
+  .gc-count {
+    min-width: 64px;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.16em;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  .gc-strip {
+    display: flex; gap: 8px;
+    overflow-x: auto;
+    list-style: none;
+    margin: 12px 0 0; padding: 6px 4px 10px;
+    scrollbar-width: thin;
+  }
+  .gc-thumb {
+    display: block;
+    width: 64px; height: 84px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--bg-card);
+    opacity: 0.55;
+    cursor: pointer;
+    transition: opacity 0.25s var(--ease-smooth), border-color 0.25s var(--ease-smooth);
+  }
+  .gc-thumb:hover { opacity: 0.85; }
+  .gc-thumb[aria-current] { opacity: 1; border-color: var(--accent); }
+  .gc-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  /* Lab panel (same as glass-lab) */
+  .lab {
+    position: fixed;
+    right: 20px; bottom: 20px;
+    z-index: 50;
+    width: min(420px, calc(100vw - 40px));
+    padding: 16px;
+    background: rgba(17, 17, 20, 0.82);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--font-body);
+    font-size: 14px;
+    color: var(--text);
+  }
+  .lab:not([open]) { width: auto; padding: 10px 14px; }
+  .lab-body { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .lab-title {
+    cursor: pointer;
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent-text);
+  }
+  .lab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .lab-btn {
+    font: inherit; font-weight: 500;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: border-color 0.25s, background 0.25s, color 0.25s;
+  }
+  .lab-btn:hover { border-color: var(--border-accent); background: var(--accent-glow); }
+  .lab-btn[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-glow); }
+  .lab-note { color: var(--text-muted); min-height: 1.5em; }
+  .lab-label { color: var(--text-muted); min-width: 5.5em; }
+  .lab-slider { display: grid; grid-template-columns: 6.5em 1fr 4em; align-items: center; gap: 8px; color: var(--text-muted); }
+  .lab-slider input { accent-color: var(--accent); }
+  .lab-slider output { color: var(--text); font-family: var(--font-mono); font-size: 12px; text-align: right; }
+  .lab-status { color: var(--text-muted); font-size: 12px; }
+  .lab-status a { color: var(--accent-text); }
+
+  @media (max-width: 640px) {
+    .lab-page { padding-block: 100px 120px; }
+  }
+</style>
