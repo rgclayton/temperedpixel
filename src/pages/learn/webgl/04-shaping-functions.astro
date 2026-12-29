@@ -1,0 +1,144 @@
+---
+import Lesson from '../../../layouts/Lesson.astro';
+import Playground from '../../../components/learn/Playground.astro';
+import { FNS } from '../../../learn/webgl/04-shaping-functions/demos';
+---
+
+<Lesson num="04" description="step, smoothstep, mix, fract, sin and abs: the small functions that turn coordinates into shapes, edges and colour ramps.">
+  <p class="lede">
+    Every shader effect is made of numbers going in and numbers coming out. Shaping functions bend
+    those numbers: a hard edge here, a soft fade there, a repeat, a wave. Learn a handful and you can
+    read most shaders.
+  </p>
+
+  <h2>Plot it</h2>
+  <p>
+    Pick a function and drag its settings. The curve shows <code>y</code> for each <code>x</code>.
+    The strip below shows the same value as a shade, which is how it looks when you use it for a colour.
+  </p>
+  <section class="demo" data-demo="plot" aria-label="Function plotter">
+    <div class="segmented" role="group" aria-label="Function">
+      {FNS.map((f, i) => (
+        <button type="button" data-fn={i} aria-pressed={i === 1 ? 'true' : 'false'}>{f.name}</button>
+      ))}
+    </div>
+    <canvas class="wide" aria-label="Graph of the selected function with a greyscale strip of its values"></canvas>
+    <pre class="plot-code"><code></code></pre>
+    <p data-note></p>
+    <div class="controls">
+      <label class="param" data-param="a"><span>a</span> <input type="range" /> <output></output></label>
+      <label class="param" data-param="b"><span>b</span> <input type="range" /> <output></output></label>
+      <p class="plot-range"><span data-range></span>; y from −0.2 to 1.2; the faint lines are 0 and 1.</p>
+    </div>
+    <p class="log"></p>
+  </section>
+
+  <h2>Hard and soft edges</h2>
+  <p>
+    The same circle, drawn on a canvas only 96 pixels wide and scaled up so you can see each pixel.
+    The left one uses <code>step</code>: each pixel is in or out, so the edge is jagged. The right one
+    uses <code>smoothstep</code> to fade across a few pixels.
+  </p>
+  <section class="demo" data-demo="edges" aria-label="Hard and soft edges">
+    <canvas class="wide pixelated" aria-label="Two circles: a jagged one on the left, a smooth one on the right"></canvas>
+    <p class="edge-labels" aria-hidden="true"><span>step</span><span>smoothstep</span></p>
+    <div class="controls">
+      <label class="param">Edge width <input type="range" data-setting="width" min="0" max="8" step="0.5" value="1.5" /> <output></output></label>
+    </div>
+    <p class="log"></p>
+  </section>
+  <pre><code>{`float d = length(p - centre);
+float hard = 1.0 - step(r, d);                  // jagged
+float soft = 1.0 - smoothstep(r - w, r, d);     // fades over w`}</code></pre>
+  <p>
+    About one pixel of fade is enough to hide the jaggies. In centred space a pixel is
+    <code>1.0 / uResolution.y</code>, or use <code>fwidth(d)</code> to ask the GPU how much
+    <code>d</code> changes between neighbouring pixels.
+  </p>
+
+  <h2>Why <code>sq()</code> beats <code>pow()</code></h2>
+  <p>
+    Pick <strong>pow</strong> in the plotter and look at the left half. GLSL says
+    <code>pow(x, y)</code> is undefined when <code>x &lt; 0</code>, because it’s usually worked out as
+    <code>exp2(y * log2(x))</code>. Some GPUs return NaN, some return 0, and some happen to give the
+    right answer, so it can look fine on your laptop and break on a phone. The site’s hero shader
+    squares by hand for this reason:
+  </p>
+  <pre><code>{`float sq(float x) { return x * x; }`}</code></pre>
+  <p>It’s also faster: one multiply instead of a log and an exponent.</p>
+
+  <h2>Mixing colours</h2>
+  <p>
+    <code>mix</code> works on <code>vec3</code> colours too. Chain two mixes and you get a ramp. This
+    is the hero’s temper ramp, from cool straw through bronze to hot purple:
+  </p>
+  <div class="temper-ramp" aria-hidden="true"></div>
+  <pre><code>{`vec3 temper(float h) {
+  return h < 0.5 ? mix(STRAW, BRONZE, h * 2.0)
+                 : mix(BRONZE, PURPLE, h * 2.0 - 1.0);
+}`}</code></pre>
+  <p>
+    Feed it any 0-to-1 value, such as <code>vUv.y</code>, a distance, or a <code>smoothstep</code>,
+    and you get a colour.
+  </p>
+
+  <h2>Playground</h2>
+  <p>
+    A tempered-steel sunset: a temper sky, a sun made with <code>exp</code> and <code>sq</code>, and a
+    horizon that moves with <code>sin</code> and <code>uTime</code>.
+  </p>
+  <Playground label="Preview: a sunset in the site's colours" />
+
+  <h2>Try this</h2>
+  <ol class="exercises">
+    <li>
+      <p><strong>Jaggies.</strong> Swap the horizon’s <code>smoothstep</code> for <code>step</code>. Look closely at the wave.</p>
+      <details><summary>Solution</summary><pre><code>float ground = 1.0 - step(horizon, vUv.y);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Posterise.</strong> Split the sky into 5 flat bands.</p>
+      <details><summary>Hint</summary><p><code>floor(h * 5.0) / 5.0</code> snaps a value down to steps of 0.2. Use 4.0 instead of 5.0 to reach the top colour.</p></details>
+      <details><summary>Solution</summary><pre><code>float h = smoothstep(0.3, 1.0, vUv.y);
+vec3 col = temper(floor(h * 5.0) / 4.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Rise and set.</strong> Move the sun up and down over time.</p>
+      <details><summary>Hint</summary><p>Drive the sun’s y with <code>sin(uTime * 0.5)</code>. The ground is drawn after the sun, so it hides it.</p></details>
+      <details><summary>Solution</summary><pre><code>vec2 sun = vec2(0.5 * aspect, 0.35 + 0.2 * sin(uTime * 0.5));</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Break it.</strong> Replace <code>sq(...)</code> in the sun glow with <code>pow(..., 2.0)</code>. Then try <code>pow(sin(uTime), 2.0)</code> somewhere visible. When does it go wrong?</p>
+      <details><summary>Answer</summary><p>The distance in the glow is never negative, so <code>pow</code> works there. <code>sin</code> goes below zero half the time, and then <code>pow</code> is undefined. Use <code>sq</code> whenever the input can be negative.</p></details>
+    </li>
+    <li>
+      <p><strong>Mountains.</strong> Turn the horizon into sharp peaks.</p>
+      <details><summary>Hint</summary><p><code>abs(fract(x) * 2.0 - 1.0)</code> is a triangle wave: it goes 1, 0, 1 across each repeat.</p></details>
+      <details><summary>Solution</summary><pre><code>float peaks = abs(fract(vUv.x * 4.0) * 2.0 - 1.0);
+float horizon = 0.25 + 0.15 * (1.0 - peaks);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Think about it.</strong> GPUs are said to hate <code>if</code>. So why is the ternary in <code>temper()</code> fine?</p>
+      <details><summary>Answer</summary><p>Both sides are cheap and have no loops or texture reads, so the compiler usually works out both and picks one (a “select”), with no real branch. Branches cost the most when neighbouring pixels take different, expensive paths.</p></details>
+    </li>
+  </ol>
+
+  <h2>Takeaways</h2>
+  <ul>
+    <li><code>step</code> is a hard edge; <code>smoothstep</code> is a soft one. Fade over about a pixel to hide jaggies.</li>
+    <li><code>fract</code> repeats, <code>sin</code> waves, <code>abs</code> mirrors, <code>mix</code> blends numbers and colours.</li>
+    <li>Use <code>x * x</code>, not <code>pow(x, 2.0)</code>, when x can be negative.</li>
+  </ul>
+
+  <h3>Go further</h3>
+  <ul>
+    <li><a href="https://thebookofshaders.com/05/">The Book of Shaders: Shaping functions</a>.</li>
+    <li><a href="https://iquilezles.org/articles/functions/">Inigo Quilez: Remapping functions</a>.</li>
+  </ul>
+</Lesson>
+
+<script>
+  import { runLesson } from '../../../learn/lib/lesson-page';
+  import { mountLesson } from '../../../learn/webgl/04-shaping-functions/main';
+
+  runLesson('04', mountLesson);
+</script>
