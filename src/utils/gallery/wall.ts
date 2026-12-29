@@ -203,6 +203,15 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
 
   return {
     host,
+    centre() {
+      if (!core) return null;
+      let best: number | null = null, bd = Infinity;
+      for (const t of tiles) {
+        const d = Math.hypot(t.rect.x + t.rect.w / 2 - core.view.w / 2, t.rect.y + t.rect.h / 2 - core.view.h / 2);
+        if (d < bd) { bd = d; best = t.photo; }
+      }
+      return best;
+    },
     destroy() {
       root.removeEventListener('click', onClick);
       canvas.removeEventListener('pointerdown', onDown);

@@ -56,11 +56,10 @@ const sizes = '(min-width: 1400px) 250px, (min-width: 1200px) 20vw, (min-width: 
 // column count; CSS container queries pick one. Must match --unit and --gap-units below.
 const UNIT = 200;
 const GAP_UNITS = 13;
-// The Explore card takes the last slot, so it fills the shortest column at the end
-const END_AR = 0.8;
 const rest = items.slice(featured.length);
-const preview = rest.slice(0, 4);
-const layouts = [2, 3, 4, 5].map((n) => masonry([...featured.map((it) => it.ar), END_AR], n, UNIT, GAP_UNITS));
+// A taste of the photos the grid doesn't show, spread across the rest
+const preview = Array.from({ length: Math.min(6, rest.length) }, (_, i) => rest[Math.floor(i * rest.length / Math.min(6, rest.length))]);
+const layouts = [2, 3, 4, 5].map((n) => masonry(featured.map((it) => it.ar), n, UNIT, GAP_UNITS));
 const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
   [`--c${k + 2}`, l[i].col],
   [`--r${k + 2}`, l[i].row],
@@ -93,22 +92,20 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
               </button>
             </li>
           ))}
-          {rest.length > 0 && (
-            <li class="ga-tile ga-end" style={tileVars[featured.length]} data-explore-end hidden>
-              <button type="button" class="ga-end-btn" data-explore data-explore-from="end">
-                <span class="ga-end-mosaic" aria-hidden="true">
-                  {preview.map((it) => <img src={it.thumb} alt="" loading="lazy" decoding="async" />)}
-                </span>
-                <span class="ga-end-text">
-                  <span class="ga-end-title">Explore all {items.length}</span>
-                  <span class="ga-end-sub">{rest.length} more photos →</span>
-                </span>
-              </button>
-            </li>
-          )}
         </ul>
         <canvas class="ga-canvas" aria-hidden="true"></canvas>
       </div>
+      {rest.length > 0 && (
+        <div class="ga-more" data-explore-end hidden>
+          <button type="button" class="ga-more-btn" data-explore data-explore-from="end">
+            <span class="ga-more-thumbs" aria-hidden="true">
+              {preview.map((it) => <img src={it.thumb} alt="" loading="lazy" decoding="async" />)}
+            </span>
+            <span class="ga-more-title">Explore all {items.length} →</span>
+            <span class="ga-more-sub">{rest.length} more photos beyond the grid</span>
+          </button>
+        </div>
+      )}
     </section>
 
     <section class="gb" data-concept="b" aria-label="Infinite wall" hidden>
@@ -263,6 +260,7 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
       current = makers[real](sections[real], items, viewer!, gl);
       viewer!.setHost(current.host);
       viewer!.setCount(real === 'a' ? featured : items.length);
+      syncViewerExplore();
       const url = new URL(location.href);
       url.searchParams.set('c', id);
       history.replaceState(history.state, '', url);
@@ -282,7 +280,7 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
     const fullBtn = wall.querySelector<HTMLButtonElement>('[data-wall-full]')!;
     const exploreBtns = [...page.querySelectorAll<HTMLButtonElement>('[data-explore]')];
     const exploreEnd = page.querySelector<HTMLElement>('[data-explore-end]');
-    let exploreFrom: HTMLButtonElement = exploreBtns[0];
+    let exploreFrom: HTMLElement = exploreBtns[0];
     group(lab, 'wall', (id) => { wall.classList.toggle('is-contained', id === 'contained'); });
     wall.classList.add('is-contained');
     const setFull = (on: boolean) => {
@@ -309,12 +307,11 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
       });
       return best;
     };
-    exploreBtns.forEach((btn) => btn.addEventListener('click', () => {
+    function openExplore(start: number, from: HTMLElement) {
       if (explore || currentId !== 'a') return;
-      exploreFrom = btn;
+      exploreFrom = from;
       exploreY = scrollY;
-      // From the end card, start on the photos the grid doesn't show
-      const start = btn.dataset.exploreFrom === 'end' ? featured : centreTile();
+      viewer!.setExplore(null);
       sections.b.hidden = false;
       // Full screen first, so the wall lays out once at its final size
       wall.classList.add('is-explore');
@@ -323,7 +320,16 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
       viewer!.setHost(explore.host);
       viewer!.setCount(items.length);
       fullBtn.focus();
-    }));
+    }
+    // From the end of the grid, start on the photos the grid doesn't show
+    exploreBtns.forEach((btn) => btn.addEventListener('click', () => openExplore(btn.dataset.exploreFrom === 'end' ? featured : centreTile(), btn)));
+    // From a grid photo in the viewer, start on that photo
+    const gridTile = (i: number) => sections.a.querySelector<HTMLElement>(`.ga-btn[data-index="${i}"]`);
+    function syncViewerExplore() {
+      viewer!.setExplore(gl && currentId === 'a' && !explore
+        ? { label: `Explore all ${items.length}`, run: (i) => openExplore(i, gridTile(i) ?? exploreBtns[0]) }
+        : null);
+    }
     let leaving = false;
     function closeExplore(refocus: boolean, animate = false) {
       if (!explore || (leaving && animate)) return;
@@ -343,6 +349,7 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
         return;
       }
       leaving = false;
+      const at = explore.centre?.() ?? null;
       explore.destroy();
       explore = null;
       wall.classList.remove('is-explore', 'is-leaving');
@@ -350,9 +357,18 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
       sections.b.hidden = currentId !== 'b';
       if (current) viewer!.setHost(current.host);
       viewer!.setCount(currentId === 'a' ? featured : items.length);
-      // Back to where the grid was
-      scrollTo({ top: exploreY, behavior: 'instant' });
-      if (refocus) exploreFrom.focus({ preventScroll: true });
+      syncViewerExplore();
+      // Land on the grid photo you ended near, or back where you came from
+      const tile = refocus && at != null && at < featured && currentId === 'a' ? gridTile(at) : null;
+      if (tile) {
+        const r = tile.getBoundingClientRect();
+        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+        current?.flash?.(at!);
+        tile.focus({ preventScroll: true });
+      } else {
+        scrollTo({ top: exploreY, behavior: 'instant' });
+        if (refocus) exploreFrom.focus({ preventScroll: true });
+      }
     }
 
     const onKey = (e: KeyboardEvent) => {
@@ -523,31 +539,36 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
     transition: border-color 0.2s, color 0.2s, background 0.2s;
   }
   .ga-explore:hover { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-glow); }
-  .ga-explore[hidden], .ga-end[hidden] { display: none; }
+  .ga-explore[hidden], .ga-more[hidden] { display: none; }
 
-  /* End of the grid: a card into Explore, previewing photos the grid doesn't show */
-  .ga-end-btn {
-    position: relative; z-index: 2;
-    display: grid; grid-template-rows: 1fr auto;
-    width: 100%; height: calc(100% - var(--unit) * 13);
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-    background: var(--bg-card);
+  /* End of the grid: a full-width way into Explore, previewing photos the grid doesn't show */
+  .ga-more { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--border); display: flex; justify-content: center; }
+  .ga-more-btn {
+    display: grid; justify-items: center; gap: 10px;
+    padding: 8px 16px 12px;
+    border: 0; border-radius: 8px;
+    background: transparent;
     color: var(--text);
-    text-align: left;
     cursor: pointer;
-    transition: border-color 0.2s;
   }
-  .ga-end-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; min-height: 0; }
-  .ga-end-mosaic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; opacity: 0.55; transition: opacity 0.3s, scale 0.6s var(--ease-smooth); }
-  .ga-end-text { display: grid; gap: 4px; padding: 14px 16px; }
-  .ga-end-title { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
-  .ga-end-sub { font-size: 14px; color: var(--text-dim); }
-  .ga-end-btn:hover { border-color: var(--accent-text); }
-  .ga-end-btn:hover .ga-end-mosaic img { opacity: 0.85; scale: 1.04; }
-  .ga-end-btn:hover .ga-end-sub { color: var(--accent-text); }
+  .ga-more-thumbs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .ga-more-thumbs img {
+    width: 64px; height: 64px;
+    border-radius: 6px;
+    object-fit: cover;
+    opacity: 0.5;
+    transition: opacity 0.3s, translate 0.4s var(--ease-smooth);
+  }
+  .ga-more-title { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; transition: color 0.2s; }
+  .ga-more-sub { font-size: 14px; color: var(--text-dim); }
+  .ga-more-btn:hover .ga-more-title { color: var(--accent-text); }
+  .ga-more-btn:hover .ga-more-thumbs img { opacity: 0.9; }
+  .ga-more-btn:hover .ga-more-thumbs img:nth-child(odd) { translate: 0 -4px; }
+  .ga-more-btn:hover .ga-more-thumbs img:nth-child(even) { translate: 0 4px; }
+  @media (max-width: 600px) {
+    .ga-more-thumbs img { width: 48px; height: 48px; }
+    .ga-more-thumbs img:nth-child(n + 5) { display: none; }
+  }
   .gb-full-close, .gb.is-full .gb-full-open { display: none; }
   .gb.is-full .gb-full-close { display: inline; }
   .gb-canvas {

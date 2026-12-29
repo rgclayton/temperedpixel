@@ -19,6 +19,8 @@ export interface Viewer {
   setHost(host: ViewerHost): void;
   /** Prev/next cycle through the first n items (the grid shows only the featured ones) */
   setCount(n: number): void;
+  /** Adds a control that leaves the viewer for a bigger view of the current photo (null = none) */
+  setExplore(action: { label: string; run(i: number): void } | null): void;
   readonly isOpen: boolean;
   destroy(): void;
 }
@@ -39,6 +41,8 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   const img = dialog.querySelector<HTMLImageElement>('.gv-img')!;
   const live = dialog.querySelector<HTMLElement>('[data-gv-live]')!;
   const count = dialog.querySelector<HTMLElement>('[data-gv-count]')!;
+  const exploreBtn = dialog.querySelector<HTMLButtonElement>('[data-gv-explore]')!;
+  let explore: { label: string; run(i: number): void } | null = null;
   let host: ViewerHost | null = null;
   let index = 0;
   let anim: Anim | null = null;
@@ -205,6 +209,13 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     const t = (e.target as HTMLElement).closest('[data-gv-step]') as HTMLElement | null;
     if (t) step(Number(t.dataset.gvStep));
     else if ((e.target as HTMLElement).closest('.gv-close')) close();
+    else if ((e.target as HTMLElement).closest('[data-gv-explore]') && explore) {
+      // Straight out, no morph back to the tile: the next view takes over
+      anim = null;
+      dialog.close();
+      host?.setActive(null);
+      explore.run(index);
+    }
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
@@ -242,9 +253,15 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     open,
     setHost(h) { host = h; },
     setCount(n) { total = Math.min(Math.max(1, n), items.length); },
+    setExplore(action) {
+      explore = action;
+      exploreBtn.hidden = !action;
+      exploreBtn.textContent = action ? action.label : '';
+    },
     get isOpen() { return dialog.open; },
     destroy() {
       if (dialog.open) dialog.close();
+      exploreBtn.hidden = true;
       host?.setActive(null);
       dialog.removeEventListener('click', onClick);
       dialog.removeEventListener('keydown', onKey);

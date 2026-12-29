@@ -7,7 +7,14 @@ import { clamp, easeOut, type Rect } from './layout';
 import { createRenderer, tuning, type GalleryItem } from './render';
 import type { Viewer, ViewerHost } from './viewer';
 
-export interface Concept { host: ViewerHost; destroy(): void }
+export interface Concept {
+  host: ViewerHost;
+  destroy(): void;
+  /** Photo nearest the middle of the view */
+  centre?(): number | null;
+  /** Briefly light photo i, to show where you landed */
+  flash?(i: number): void;
+}
 
 const RADIUS = 6;
 const REVEAL_MS = 900;
@@ -50,6 +57,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
   let dim = 0;
   let hover = -1;
   let focus = -1;
+  let flash = { i: -1, until: 0 };
   let mouse = { x: -9999, y: -9999 };
   let lastScroll = scrollY;
   let vel = 0;
@@ -79,8 +87,9 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
     const m = { x: mouse.x - c.left, y: mouse.y - c.top };
 
     r.begin();
-    let busy = vel !== 0;
-    const lit = hover >= 0 ? hover : focus;
+    const flashing = now < flash.until ? flash.i : -1;
+    let busy = vel !== 0 || flashing >= 0;
+    const lit = hover >= 0 ? hover : focus >= 0 ? focus : flashing;
     const ease = (from: number, to: number, rate: number) => {
       if (Math.abs(to - from) < 0.002) return to;
       busy = true;
@@ -95,7 +104,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
       const b = buttons[i];
       const t = tiles[i];
       const br = b.getBoundingClientRect();
-      const on = i === hover || i === focus;
+      const on = i === hover || i === focus || i === flashing;
       t.heat = ease(t.heat, on ? 1 : 0, 6);
       const look = i === hover
         ? { x: clamp((mouse.x - br.left) / br.width * 2 - 1, -1, 1), y: clamp((mouse.y - br.top) / br.height * 2 - 1, -1, 1) }
@@ -126,10 +135,10 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
         look: { x: t.lx, y: t.ly },
         dim: i === lit ? 0 : dim,
         // Keyboard focus without the mouse lights the centre
-        mouse: i === focus && i !== hover ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } : m,
+        mouse: (i === focus || i === flashing) && i !== hover ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } : m,
         rgb,
         bend,
-        focusRing: i === focus ? 1 : 0,
+        focusRing: i === focus ? 1 : i === flashing ? t.heat : 0,
       });
     });
     return busy;
@@ -158,6 +167,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
 
   return {
     host,
+    flash(i) { flash = { i, until: performance.now() + 1600 }; core.wake(); },
     destroy() {
       root.removeEventListener('click', onClick);
       removeEventListener('scroll', onScroll);

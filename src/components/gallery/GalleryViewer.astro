@@ -10,6 +10,7 @@
   </div>
   <p class="visually-hidden" aria-live="polite" data-gv-live></p>
   <button type="button" class="gv-close" aria-label="Close photo viewer" autofocus>✕</button>
+  <button type="button" class="gv-explore" data-gv-explore hidden></button>
   <div class="gv-nav">
     <button type="button" class="gv-arrow" data-gv-step="-1" aria-label="Previous photo">←</button>
     <span class="gv-count" aria-hidden="true" data-gv-count></span>
@@ -82,6 +83,24 @@
     transition: border-color 0.2s, color 0.2s;
   }
   .gv-close:hover { border-color: var(--accent-text); color: var(--accent-text); }
+
+  /* Opens the full collection on the current photo; set by viewer.setExplore() */
+  .gv-explore {
+    position: absolute;
+    top: 16px; right: 72px;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: rgba(17, 17, 20, 0.6);
+    font-family: var(--font-mono); font-weight: 400;
+    font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .gv-explore:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .gv-explore[hidden] { display: none; }
 
   .gv-nav {
     position: absolute;
