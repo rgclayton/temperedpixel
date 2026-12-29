@@ -240,10 +240,16 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   }
 
   function finishClose() {
-    anim = null;
-    dialog.close();
     host?.setActive(null);
-    host?.focusTarget(index)?.focus({ preventScroll: true });
+    const done = () => {
+      if (!dialog.open) return;
+      anim = null;
+      dialog.close();
+      host?.focusTarget(index)?.focus({ preventScroll: true });
+    };
+    // Keep the last frame up until the grid has drawn the tile, or it blinks empty for a frame
+    if (gl) requestAnimationFrame(done);
+    else done();
   }
 
   const onClick = (e: Event) => {
