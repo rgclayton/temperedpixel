@@ -12,6 +12,20 @@ User-agent: CCBot
 User-agent: Meta-ExternalAgent
 User-agent: Bytespider
 User-agent: Amazonbot
+User-agent: cohere-ai
+User-agent: cohere-training-data-crawler
+User-agent: Diffbot
+User-agent: ImagesiftBot
+User-agent: img2dataset
+User-agent: Omgilibot
+User-agent: Omgili
+User-agent: FacebookBot
+User-agent: Meta-ExternalFetcher
+User-agent: AI2Bot
+User-agent: Ai2Bot-Dolma
+User-agent: Timpibot
+User-agent: Kangaroo Bot
+User-agent: Scrapy
 Disallow: /
 
 Sitemap: https://temperedpixel.com/sitemap-index.xml

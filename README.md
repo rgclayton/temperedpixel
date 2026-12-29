@@ -1,5 +1,9 @@
 # Astro Starter Kit: Minimal
 
+## Photo rights
+
+Photos © Ryan Clayton. All rights reserved. Not licensed for AI training or reuse.
+
 ```sh
 npm create astro@latest -- --template minimal
 ```

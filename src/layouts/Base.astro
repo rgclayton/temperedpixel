@@ -43,7 +43,9 @@ const ogImageURL = new URL(ogImage, Astro.site);
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    {noindex && <meta name="robots" content="noindex" />}
+    <!-- AI training opt-outs: noai/noimageai (honoured by img2dataset) and TDMRep (EU text and data mining reservation) -->
+    <meta name="robots" content={noindex ? 'noindex, noai, noimageai' : 'noai, noimageai'} />
+    <meta name="tdm-reservation" content="1" />
     <link rel="canonical" href={canonicalURL} />
     <title>{pageTitle}</title>
     <meta property="og:type" content="website" />
