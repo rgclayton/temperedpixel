@@ -1,4 +1,4 @@
-// All site photos: resized copies in src/assets/photos/ (originals stay in public/photos/).
+// All site photos: resized copies in src/assets/photos/ (originals are archived outside the repo).
 // Astro builds WebP sizes at build time. `use` decides where each photo appears:
 // 'hero' = homepage background (dark tones, texture, negative space left side),
 // 'gallery' = Studio photo gallery, shown uncropped.

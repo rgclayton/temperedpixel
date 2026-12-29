@@ -1,9 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import PhotoGallery from '../components/PhotoGallery.astro';
-import Lightbox from '../components/Lightbox.astro';
 import { getCollection } from 'astro:content';
-import photosData from '../content/photos/index.json';
 
 const allExperiments = await getCollection('experiments');
 
@@ -15,12 +12,10 @@ const talks = allExperiments
   .filter(e => e.data.type === 'talk')
   .sort((a, b) => b.data.date.localeCompare(a.data.date));
 
-const hasPhotos = photosData.length > 0;
-
 // "2026-11-28" → "Nov 2026"
 const formatDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-// Photography isn't ready yet; flip to true to show the gallery again.
+// Photography waits for the WebGL gallery (see /studio/gallery-lab).
 const showPhotography = false;
 ---
 
@@ -30,14 +25,7 @@ const showPhotography = false;
     {showPhotography && (
     <section class="section" aria-label="Photography">
       <h1 class="section-heading">Photography</h1>
-      {hasPhotos ? (
-        <>
-          <PhotoGallery photos={photosData} />
-          <Lightbox />
-        </>
-      ) : (
-        <p class="empty-state">Photos coming soon.</p>
-      )}
+      <p class="empty-state">Photos coming soon.</p>
     </section>
     )}
 
