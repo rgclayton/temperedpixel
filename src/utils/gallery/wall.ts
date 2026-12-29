@@ -102,7 +102,7 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
     for (const t of tiles) {
       if (t.key === activeKey) continue;
       const it = items[t.photo];
-      const url = colW * core.view.dpr > 520 ? it.grid : it.thumb;
+      const url = colW * core.view.dpr > 360 ? it.grid : it.thumb;
       const tex = core.peek(url);
       if (!tex) { core.texture(url).catch(() => {}); continue; }
       if (!seen.has(t.photo)) seen.set(t.photo, now);

@@ -35,7 +35,7 @@ export function createCore(canvas: HTMLCanvasElement, opts: Options = {}): Core 
   const ctx = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'default' });
   if (!ctx) return null;
   const gl: WebGL2RenderingContext = ctx;
-  const maxDpr = opts.maxDpr ?? 1.5;
+  const maxDpr = opts.maxDpr ?? 2;
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const view = { w: 1, h: 1, dpr: 1 };
   const textures = new Map<string, Promise<Texture>>();

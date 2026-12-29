@@ -1,18 +1,20 @@
 ---
 import Base from '../../layouts/Base.astro';
 import GalleryViewer from '../../components/gallery/GalleryViewer.astro';
-import { galleryPhotos } from '../../data/photos';
+import { galleryPhotos, featuredCount } from '../../data/photos';
 import { buildGalleryItems } from '../../utils/gallery/images';
 import { masonry } from '../../utils/gallery/layout';
 
 // Unlisted prototype: compare three WebGL gallery ideas before one goes into Studio
 const items = await buildGalleryItems(galleryPhotos);
 const data = JSON.stringify(items.map(({ srcset: _, ...it }) => it));
+// The grid shows the featured photos; Explore, the wall and the strip show them all
+const featured = items.slice(0, featuredCount || items.length);
 
 const concepts = [
   { id: 'a', label: 'A. Tempered grid', note: 'A masonry grid like the wall, redrawn in WebGL. Pick a hover style below; fast scrolling bends the sheet.' },
   { id: 'b', label: 'B. Infinite wall', note: 'An endless wall that drifts. Drag to explore; a lens bulges as it moves. Tab through photos with the keyboard.' },
-  { id: 'c', label: 'C. Film strip', note: 'One photo at a time with a WebGL transition between them. Swipe, use the arrows or pick a thumbnail.' },
+  { id: 'c', label: 'C. Film strip', note: 'One photo at a time with a WebGL transition between them. Swipe, use the arrows or pick a thumbnail. Hover the photo to try the hover styles.' },
 ] as const;
 const transitions = [
   { id: 'temper', label: 'Temper' },
@@ -24,15 +26,29 @@ const hovers = [
   { id: 'heat', label: 'Heat' },
   { id: 'lens', label: 'Lens' },
 ] as const;
+const walls = [
+  { id: 'contained', label: 'Container' },
+  { id: 'bleed', label: 'Full bleed' },
+] as const;
+const backdrops = [
+  { id: 'glow', label: 'Glow' },
+  { id: 'flat', label: 'Flat' },
+] as const;
+const controls = [
+  { id: 'side', label: 'Side' },
+  { id: 'bottom', label: 'Bottom' },
+] as const;
 const sliders = [
   { id: 'heat', label: 'Heat', min: 0, max: 2, step: 0.1, value: 1 },
   { id: 'heatSize', label: 'Size', min: 60, max: 320, step: 10, value: 160 },
-  { id: 'tilt', label: 'Tilt', min: 0, max: 2, step: 0.1, value: 1 },
-  { id: 'light', label: 'Light', min: 0, max: 2, step: 0.1, value: 1 },
+  { id: 'tilt', label: 'Tilt', min: 0, max: 2, step: 0.1, value: 1.2 },
+  { id: 'light', label: 'Light', min: 0, max: 2, step: 0.1, value: 0.6 },
   { id: 'dim', label: 'Dim others', min: 0, max: 1, step: 0.05, value: 0.5 },
   { id: 'bend', label: 'Bend', min: 0, max: 2, step: 0.1, value: 1 },
   { id: 'bulge', label: 'Bulge', min: 0, max: 3, step: 0.1, value: 1 },
-  { id: 'transitionMs', label: 'Transition', min: 400, max: 1800, step: 50, value: 900 },
+  { id: 'transitionMs', label: 'Transition', min: 400, max: 1800, step: 50, value: 950 },
+  { id: 'glow', label: 'Glow strength', min: 0, max: 2, step: 0.1, value: 0.5 },
+  { id: 'edge', label: 'Edge %', min: 0, max: 16, step: 1, value: 0 },
 ];
 const sizes = '(min-width: 1400px) 250px, (min-width: 1200px) 20vw, (min-width: 950px) 25vw, (min-width: 650px) 33vw, 50vw';
 
@@ -40,27 +56,33 @@ const sizes = '(min-width: 1400px) 250px, (min-width: 1200px) 20vw, (min-width: 
 // column count; CSS container queries pick one. Must match --unit and --gap-units below.
 const UNIT = 200;
 const GAP_UNITS = 13;
-const layouts = [2, 3, 4, 5].map((n) => masonry(items.map((it) => it.ar), n, UNIT, GAP_UNITS));
-const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
+const layouts = [2, 3, 4, 5].map((n) => masonry(featured.map((it) => it.ar), n, UNIT, GAP_UNITS));
+const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
   [`--c${k + 2}`, l[i].col],
   [`--r${k + 2}`, l[i].row],
 ]).concat([['--span', layouts[0][i].span]])));
 ---
 
 <Base title="Gallery lab" description="Prototype WebGL photo galleries." noindex>
-  <div class="lab-page" data-items={data}>
+  <div class="lab-page" data-items={data} data-featured={featured.length}>
     <header class="intro">
       <p class="eyebrow">Studio lab</p>
       <h1 class="heading">Gallery lab</h1>
-      <p class="lede">Three WebGL gallery ideas over the same {items.length} photos. Pick one in the panel. Every concept opens the same full-screen viewer.</p>
+      <p class="lede">Three WebGL gallery ideas. The grid shows {featured.length} featured photos; Explore, the wall and the strip show all {items.length}. Pick one in the panel. Every concept opens the same full-screen viewer.</p>
     </header>
 
     <p class="fallback-note" hidden>The wall needs WebGL and motion, so this is the plain grid it falls back to.</p>
 
     <section class="ga" data-concept="a" aria-label="Tempered grid">
+      <div class="ga-bar">
+        <button type="button" class="ga-explore" data-explore hidden>
+          Explore all {items.length}
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
+        </button>
+      </div>
       <div class="ga-wrap">
         <ul class="ga-grid" role="list">
-          {items.map((it, i) => (
+          {featured.map((it, i) => (
             <li class="ga-tile" style={tileVars[i]}>
               <button type="button" class="ga-btn" data-index={i}>
                 <img src={it.thumb} srcset={it.srcset} sizes={sizes} alt={it.alt} loading="lazy" decoding="async" />
@@ -76,6 +98,12 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
       <div class="gb-stage">
         <canvas class="gb-canvas" aria-hidden="true"></canvas>
         <p class="gb-hint" aria-hidden="true">Drag to explore</p>
+        <button type="button" class="gb-full" data-wall-full aria-label="Show wall full screen" aria-pressed="false">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path class="gb-full-open" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+            <path class="gb-full-close" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" />
+          </svg>
+        </button>
       </div>
       <ul class="visually-hidden" role="list">
         {items.map((it, i) => <li><button type="button" data-index={i}>{it.alt}</button></li>)}
@@ -127,6 +155,24 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
           <button type="button" class="lab-btn" data-transition={t.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{t.label}</button>
         ))}
       </div>
+      <div class="lab-row" role="group" aria-label="Wall width">
+        <span class="lab-label">Wall</span>
+        {walls.map((w, i) => (
+          <button type="button" class="lab-btn" data-wall={w.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{w.label}</button>
+        ))}
+      </div>
+      <div class="lab-row" role="group" aria-label="Viewer backdrop">
+        <span class="lab-label">Backdrop</span>
+        {backdrops.map((b, i) => (
+          <button type="button" class="lab-btn" data-backdrop={b.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{b.label}</button>
+        ))}
+      </div>
+      <div class="lab-row" role="group" aria-label="Viewer controls">
+        <span class="lab-label">Controls</span>
+        {controls.map((c, i) => (
+          <button type="button" class="lab-btn" data-controls={c.id} aria-pressed={String(i === 0) as 'true' | 'false'}>{c.label}</button>
+        ))}
+      </div>
       {sliders.map((s) => (
         <label class="lab-slider">
           <span>{s.label}</span>
@@ -151,8 +197,13 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
   const makers = { a: createGrid, b: createWall, c: createStrip };
   let viewer: Viewer | null = null;
   let current: Concept | null = null;
+  let currentId: Id = 'a';
+  let explore: Concept | null = null;
+  let exploreY = 0;
 
   function teardown() {
+    explore?.destroy();
+    explore = null;
     current?.destroy();
     current = null;
     viewer?.destroy();
@@ -177,6 +228,7 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     teardown();
 
     const items = readItems(page);
+    const featured = Number(page.dataset.featured) || items.length;
     const gl = wantsGL();
     viewer = createViewer(document.querySelector<HTMLDialogElement>('.gv')!, items, gl);
     const sections = Object.fromEntries((['a', 'b', 'c'] as Id[]).map((id) => [id, page.querySelector<HTMLElement>(`[data-concept="${id}"]`)!])) as Record<Id, HTMLElement>;
@@ -184,13 +236,16 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     const note = lab.querySelector<HTMLElement>('.lab-note')!;
 
     function show(id: Id) {
+      closeExplore(false);
       current?.destroy();
       // The wall has no plain version; the grid stands in
       const real: Id = id === 'b' && !gl ? 'a' : id;
       (Object.keys(sections) as Id[]).forEach((k) => { sections[k].hidden = k !== real; });
       fallbackNote.hidden = real === id;
+      currentId = real;
       current = makers[real](sections[real], items, viewer!, gl);
       viewer!.setHost(current.host);
+      viewer!.setCount(real === 'a' ? featured : items.length);
       const url = new URL(location.href);
       url.searchParams.set('c', id);
       history.replaceState(history.state, '', url);
@@ -202,6 +257,64 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     });
     group(lab, 'transition', (id) => { tuning.transition = id as TransitionMode; });
     group(lab, 'hover', (id) => { tuning.hover = id as HoverMode; });
+    group(lab, 'backdrop', (id) => { tuning.backdrop = id as typeof tuning.backdrop; });
+    group(lab, 'controls', (id) => { tuning.controls = id as typeof tuning.controls; });
+
+    // Wall: in-page width, plus a full-screen mode (fixed over the nav and title)
+    const wall = page.querySelector<HTMLElement>('.gb')!;
+    const fullBtn = wall.querySelector<HTMLButtonElement>('[data-wall-full]')!;
+    const exploreBtn = page.querySelector<HTMLButtonElement>('[data-explore]')!;
+    group(lab, 'wall', (id) => { wall.classList.toggle('is-contained', id === 'contained'); });
+    wall.classList.add('is-contained');
+    const setFull = (on: boolean) => {
+      wall.classList.toggle('is-full', on);
+      document.documentElement.classList.toggle('wall-full', on);
+      fullBtn.setAttribute('aria-pressed', String(on));
+      fullBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Show wall full screen');
+    };
+    fullBtn.addEventListener('click', () => {
+      if (explore) closeExplore(true);
+      else setFull(!wall.classList.contains('is-full'));
+    });
+
+    // Explore (prototype): the grid opens the wall full screen over itself; the grid stays underneath
+    exploreBtn.hidden = !gl;
+    exploreBtn.addEventListener('click', () => {
+      if (explore || currentId !== 'a') return;
+      exploreY = scrollY;
+      sections.b.hidden = false;
+      explore = createWall(sections.b, items, viewer!, gl);
+      viewer!.setHost(explore.host);
+      viewer!.setCount(items.length);
+      wall.classList.add('is-explore');
+      setFull(true);
+      fullBtn.focus();
+    });
+    function closeExplore(refocus: boolean) {
+      if (!explore) return;
+      explore.destroy();
+      explore = null;
+      wall.classList.remove('is-explore');
+      setFull(false);
+      sections.b.hidden = currentId !== 'b';
+      if (current) viewer!.setHost(current.host);
+      viewer!.setCount(currentId === 'a' ? featured : items.length);
+      // Back to where the grid was
+      scrollTo({ top: exploreY, behavior: 'instant' });
+      if (refocus) exploreBtn.focus({ preventScroll: true });
+    }
+
+    const onKey = (e: KeyboardEvent) => {
+      // The viewer handles its own Esc
+      if (e.key !== 'Escape' || !wall.classList.contains('is-full') || document.querySelector('dialog[open]')) return;
+      if (explore) { closeExplore(true); return; }
+      setFull(false);
+      fullBtn.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    const offFull = () => { closeExplore(false); setFull(false); document.removeEventListener('keydown', onKey); };
+    document.addEventListener('astro:before-swap', offFull, { once: true });
+    conceptBtns.forEach((b) => b.addEventListener('click', () => setFull(false)));
 
     lab.querySelectorAll<HTMLInputElement>('[data-tune]').forEach((input) => {
       const key = input.dataset.tune as keyof typeof tuning;
@@ -312,6 +425,54 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     margin-inline: calc(var(--page-inline) * -1);
     overflow: hidden;
   }
+  .gb.is-contained .gb-stage { margin-inline: 0; border-radius: 10px; }
+  /* Full screen: covers the nav and title; the lab panel and viewer stay on top */
+  .gb.is-full .gb-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+    background: var(--bg);
+  }
+  :global(html.wall-full) { overflow: hidden; }
+  /* No page to scroll, so the wall takes every touch direction */
+  .gb.is-full .gb-canvas { touch-action: none; }
+  .gb-full {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: rgba(17, 17, 20, 0.6);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .gb-full:hover { border-color: var(--accent-text); color: var(--accent-text); }
+  .gb.is-explore .gb-stage { animation: explore-in 0.45s var(--ease-smooth) both; }
+  .gb.is-explore .gb-hint { animation: explore-hint 3s 0.45s both; }
+  @keyframes explore-in { from { opacity: 0; scale: 1.04; } }
+  @keyframes explore-hint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+  .ga-bar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+  .ga-explore {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+  }
+  .ga-explore:hover { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-glow); }
+  .ga-explore[hidden] { display: none; }
+  .gb-full-close, .gb.is-full .gb-full-open { display: none; }
+  .gb.is-full .gb-full-close { display: inline; }
   .gb-canvas {
     position: absolute;
     inset: 0;
@@ -343,7 +504,8 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     cursor: zoom-in;
     touch-action: pan-y;
   }
-  .gc-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* Bleeds 24px past the stage for the hover lift; matches BLEED in strip.ts */
+  .gc-canvas { display: none; position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); pointer-events: none; }
   .gc.is-gl .gc-canvas { display: block; }
   .gc-img {
     position: absolute;
@@ -401,7 +563,8 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
   .lab {
     position: fixed;
     right: 20px; bottom: 20px;
-    z-index: 50;
+    /* Above the full-screen wall */
+    z-index: 160;
     width: min(420px, calc(100vw - 40px));
     padding: 16px;
     background: rgba(17, 17, 20, 0.82);
@@ -411,6 +574,10 @@ const tileVars = items.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) =
     font-family: var(--font-body);
     font-size: 14px;
     color: var(--text);
+    /* Stay below the site nav on short screens */
+    max-height: calc(100svh - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .lab:not([open]) { width: auto; padding: 10px 14px; }
   .lab-body { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }

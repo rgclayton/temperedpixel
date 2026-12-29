@@ -106,7 +106,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
 
       const rect: Rect = { x: br.left - c.left, y: br.top - c.top, w: br.width, h: br.height };
       if (rect.y > c.height + innerHeight || rect.y + rect.h < -innerHeight) return;
-      if (!t.url) t.url = br.width * core.view.dpr > 520 ? items[i].grid : items[i].thumb;
+      if (!t.url) t.url = br.width * core.view.dpr > 360 ? items[i].grid : items[i].thumb;
       const tex = core.peek(t.url);
       if (!tex) {
         core.texture(t.url).catch(() => b.classList.add('is-plain'));

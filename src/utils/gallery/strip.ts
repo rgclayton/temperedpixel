@@ -8,6 +8,8 @@ import type { Concept } from './grid';
 import type { Viewer, ViewerHost } from './viewer';
 
 const RADIUS = 8;
+// Canvas spare around the stage so a lifted, tilted photo isn't clipped; matches .gc-canvas
+const BLEED = 24;
 
 export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Viewer, useGL: boolean): Concept {
   const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
@@ -24,7 +26,9 @@ export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Vie
   const r = core && createRenderer(core);
   if (core) root.classList.add('is-gl');
 
-  const area = (i: number): Rect => contain(items[i].ar, { x: 0, y: 0, w: core?.view.w ?? 1, h: core?.view.h ?? 1 });
+  const area = (i: number): Rect => contain(items[i].ar, {
+    x: BLEED, y: BLEED, w: (core?.view.w ?? 1) - BLEED * 2, h: (core?.view.h ?? 1) - BLEED * 2,
+  });
   const urlFor = (i: number) => (area(i).w * (core?.view.dpr ?? 1) > 820 ? items[i].full : items[i].grid);
 
   const host: ViewerHost = {
@@ -71,11 +75,33 @@ export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Vie
     core.wake();
   }
 
-  core?.loop((now) => {
+  // Hover over the photo itself (not the empty stage around it), or keyboard focus
+  let mouse: { x: number; y: number } | null = null;
+  let focused = false;
+  const lit = { h: 0, lx: 0, ly: 0 };
+
+  core?.loop((now, dt) => {
     r!.begin();
     if (active === index) return false;
     const tex = core.peek(urlFor(index)) ?? core.peek(items[index].grid);
     if (!tex) { core.texture(urlFor(index)).catch(() => {}); return false; }
+
+    const a = area(index);
+    const over = mouse && mouse.x >= a.x && mouse.x <= a.x + a.w && mouse.y >= a.y && mouse.y <= a.y + a.h;
+    const on = !anim && (over || focused);
+    const look = over && !anim
+      ? { x: clamp((mouse!.x - a.x) / a.w * 2 - 1, -1, 1), y: clamp((mouse!.y - a.y) / a.h * 2 - 1, -1, 1) }
+      : { x: 0, y: 0 };
+    let busy = false;
+    const ease = (from: number, to: number, rate: number) => {
+      if (Math.abs(to - from) < 0.002) return to;
+      busy = true;
+      return from + (to - from) * Math.min(1, dt * rate);
+    };
+    lit.h = ease(lit.h, on ? 1 : 0, 6);
+    lit.lx = ease(lit.lx, look.x, 8);
+    lit.ly = ease(lit.ly, look.y, 8);
+
     if (anim) {
       const t = clamp((now - anim.t0) / tuning.transitionMs);
       const from = core.peek(urlFor(anim.from)) ?? core.peek(items[anim.from].grid);
@@ -84,9 +110,26 @@ export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Vie
       if (t >= 1) anim = null;
       return true;
     }
-    r!.photo(tex, { rect: area(index), radius: RADIUS });
-    return false;
+    r!.photo(tex, {
+      rect: a,
+      radius: RADIUS,
+      heat: lit.h,
+      hover: lit.h,
+      look: { x: lit.lx, y: lit.ly },
+      mouse: over ? mouse! : { x: a.x + a.w / 2, y: a.y + a.h / 2 },
+    });
+    return busy;
   });
+
+  const onMove = (e: PointerEvent) => {
+    if (!core || e.pointerType === 'touch') return;
+    const c = canvas.getBoundingClientRect();
+    mouse = { x: e.clientX - c.left, y: e.clientY - c.top };
+    core.wake();
+  };
+  const onLeave = () => { mouse = null; core?.wake(); };
+  const onFocus = () => { focused = stage.matches(':focus-visible'); core?.wake(); };
+  const onBlur = () => { focused = false; core?.wake(); };
 
   // Swipe on the stage steps; a tap opens the viewer
   let down: { x: number; y: number } | null = null;
@@ -119,6 +162,10 @@ export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Vie
   if (!core) img.src = items[index].grid;
   stage.addEventListener('pointerdown', onDown);
   stage.addEventListener('pointerup', onUp);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerleave', onLeave);
+  stage.addEventListener('focus', onFocus);
+  stage.addEventListener('blur', onBlur);
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKey);
   sync();
@@ -128,6 +175,10 @@ export function createStrip(root: HTMLElement, items: GalleryItem[], viewer: Vie
     destroy() {
       stage.removeEventListener('pointerdown', onDown);
       stage.removeEventListener('pointerup', onUp);
+      stage.removeEventListener('pointermove', onMove);
+      stage.removeEventListener('pointerleave', onLeave);
+      stage.removeEventListener('focus', onFocus);
+      stage.removeEventListener('blur', onBlur);
       root.removeEventListener('click', onClick);
       root.removeEventListener('keydown', onKey);
       root.classList.remove('is-gl');

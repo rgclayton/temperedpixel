@@ -81,7 +81,8 @@ vec3 sampleAt(vec2 local, float block) {
   vec2 uv = local / uRect.zw * uCover.xy + uCover.zw;
   // Explicit lod: implicit derivatives jump at block edges and leave seams
   float texPerPx = uCover.x * uTexSize.x / uRect.z;
-  float lod = log2(max(texPerPx * max(block, 1.0 / uDpr) / (1.0 + uvZoom), 1.0));
+  // One block, or one device pixel when not pixelating
+  float lod = log2(max(texPerPx * (block > 1.0 ? block : 1.0 / uDpr) / (1.0 + uvZoom), 1.0)) - 0.5;
   if (uRgb == 0.0) return textureLod(uTex, uv, lod).rgb;
   vec2 off = vec2(0.0, uRgb / uRect.w * uCover.y);
   return vec3(textureLod(uTex, uv + off, lod).r, textureLod(uTex, uv, lod).g, textureLod(uTex, uv - off, lod).b);
@@ -149,7 +150,7 @@ void main() {
   float a = (1.0 - smoothstep(-aa, aa, d)) * uAlpha * smoothstep(0.0, 0.25, uReveal);
 
   // Faint 1px edge so dark photos don't melt into the viewer backdrop
-  col = mix(col, vec3(1.0), smoothstep(-1.25, -0.75, d) * 0.16 * uEdge);
+  col = mix(col, vec3(1.0), smoothstep(-1.25, -0.75, d) * uEdge);
 
   float ring = uFocus * (smoothstep(-4.0, -3.0, d) - smoothstep(-1.0, 0.0, d));
   col = mix(col, vec3(0.71, 0.48, 1.0), ring);
@@ -166,6 +167,33 @@ precision mediump float;
 uniform vec4 uColor;
 out vec4 outColor;
 void main() { outColor = vec4(uColor.rgb * uColor.a, uColor.a); }`;
+
+export const GLOW_VERT = /* glsl */ `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+/** Viewer backdrop: scrim, lifted toward the card colour in a halo around the photo */
+export const GLOW_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform vec4 uColor;
+uniform vec2 uView;
+uniform vec4 uRect;
+uniform float uGlow;
+out vec4 outColor;
+void main() {
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uView;
+  // Distance outside the photo rect; the halo fades over ~a quarter of the screen
+  vec2 q = abs(p - (uRect.xy + uRect.zw * 0.5)) - uRect.zw * 0.5;
+  float d = length(max(q, 0.0));
+  float lift = exp(-d / (0.16 * min(uView.x, uView.y))) * uGlow;
+  vec3 col = mix(uColor.rgb, vec3(0.11, 0.11, 0.135), min(lift, 2.0));
+  // Dither: dark gradients band visibly at 8 bits
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  col += (n - 0.5) / 255.0;
+  outColor = vec4(col * uColor.a, uColor.a);
+}`;
 
 /** Two photos, each contained in its own rect, mixed by one of three effects */
 export const TRANSITION_FRAG = /* glsl */ `#version 300 es
@@ -197,9 +225,9 @@ vec4 photo(sampler2D tex, vec2 size, vec4 rect, vec2 p, float block) {
   float a = 1.0 - smoothstep(-1.0 / uDpr, 1.0 / uDpr, d);
   if (a <= 0.0) return vec4(0.0);
   if (block > 1.0) local = (floor(local / block) + 0.5) * block;
-  float lod = log2(max(size.x / rect.z * max(block, 1.0 / uDpr), 1.0));
+  float lod = log2(max(size.x / rect.z * (block > 1.0 ? block : 1.0 / uDpr), 1.0)) - 0.5;
   vec3 c = textureLod(tex, clamp(local / rect.zw, 0.0, 1.0), lod).rgb;
-  c = mix(c, vec3(1.0), smoothstep(-1.25, -0.75, d) * 0.16 * uEdge);
+  c = mix(c, vec3(1.0), smoothstep(-1.25, -0.75, d) * uEdge);
   return vec4(c * a, a);
 }
 

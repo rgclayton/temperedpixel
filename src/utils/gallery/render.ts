@@ -1,6 +1,6 @@
 import type { Core, Mesh, Program, Texture } from './gl-core';
 import { cover, type Rect } from './layout';
-import { FILL_FRAG, FULL_VERT, PHOTO_FRAG, PHOTO_VERT, TRANSITION_FRAG } from './shaders';
+import { FILL_FRAG, GLOW_VERT, GLOW_FRAG, FULL_VERT, PHOTO_FRAG, PHOTO_VERT, TRANSITION_FRAG } from './shaders';
 
 /** One photo's URLs and shape, built server-side */
 export interface GalleryItem {
@@ -21,12 +21,19 @@ export const tuning = {
   heatSize: 160,
   bend: 1,
   bulge: 1,
-  transitionMs: 900,
+  transitionMs: 950,
   transition: 'temper' as TransitionMode,
   hover: 'spotlight' as HoverMode,
-  tilt: 1,
-  light: 1,
+  tilt: 1.2,
+  light: 0.6,
   dim: 0.5,
+  /** Viewer backdrop */
+  backdrop: 'glow' as 'flat' | 'glow',
+  glow: 0.5,
+  /** Viewer photo edge, % white */
+  edge: 0,
+  /** Viewer arrows: beside the photo (wide screens) or in a bar below it */
+  controls: 'side' as 'side' | 'bottom',
 };
 
 export interface PhotoDraw {
@@ -48,7 +55,7 @@ export interface PhotoDraw {
   look?: { x: number; y: number };
   /** 0–1: how far this tile steps back for another one */
   dim?: number;
-  /** 0–1: faint light edge, for the viewer */
+  /** Faint light edge, % white (viewer) */
   edge?: number;
 }
 
@@ -57,6 +64,8 @@ export interface Renderer {
   begin(): void;
   photo(tex: Texture, d: PhotoDraw): void;
   fill(rgba: [number, number, number, number]): void;
+  /** Scrim with a soft halo around `around` */
+  backdrop(rgba: [number, number, number, number], around: Rect, glow: number): void;
   transition(a: Texture, ra: Rect, b: Texture, rb: Rect, prog: number, dir: number, mode: TransitionMode, time: number, radius?: number): void;
 }
 
@@ -68,6 +77,7 @@ export function createRenderer(core: Core): Renderer {
   const { gl, view } = core;
   const photoP = core.program(PHOTO_VERT, PHOTO_FRAG);
   const fillP = core.program(FULL_VERT, FILL_FRAG);
+  const glowP = core.program(GLOW_VERT, GLOW_FRAG);
   const transP = core.program(FULL_VERT, TRANSITION_FRAG);
   const plane: Mesh = core.plane(16);
   const tri: Mesh = core.fullscreen();
@@ -118,13 +128,22 @@ export function createRenderer(core: Core): Renderer {
       gl.uniform1f(p.u('uLift'), spot ? 0.03 * hover : 0);
       gl.uniform1f(p.u('uLight'), tuning.light);
       gl.uniform1f(p.u('uDim'), spot ? (d.dim ?? 0) * tuning.dim : 0);
-      gl.uniform1f(p.u('uEdge'), d.edge ?? 0);
+      gl.uniform1f(p.u('uEdge'), (d.edge ?? 0) / 100);
       core.draw(plane);
     },
 
     fill(rgba) {
       gl.useProgram(fillP.p);
       gl.uniform4fv(fillP.u('uColor'), rgba);
+      core.draw(tri);
+    },
+
+    backdrop(rgba, around, glow) {
+      gl.useProgram(glowP.p);
+      gl.uniform4fv(glowP.u('uColor'), rgba);
+      gl.uniform2f(glowP.u('uView'), view.w, view.h);
+      gl.uniform4f(glowP.u('uRect'), around.x, around.y, around.w, around.h);
+      gl.uniform1f(glowP.u('uGlow'), glow);
       core.draw(tri);
     },
 
@@ -144,7 +163,7 @@ export function createRenderer(core: Core): Renderer {
       gl.uniform1f(p.u('uDir'), dir);
       gl.uniform1i(p.u('uMode'), MODES[mode]);
       gl.uniform1f(p.u('uTime'), time / 1000);
-      gl.uniform1f(p.u('uEdge'), 1);
+      gl.uniform1f(p.u('uEdge'), tuning.edge / 100);
       core.draw(tri);
     },
   };

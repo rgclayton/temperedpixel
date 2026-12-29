@@ -57,8 +57,11 @@
   /* Faint edge so dark photos stand off the backdrop; matches uEdge in shaders.ts */
   .gv-img {
     max-width: 100%; max-height: 100%;
-    outline: 1px solid rgba(255, 255, 255, 0.16);
+    outline: 1px solid rgb(255 255 255 / var(--gv-edge, 0));
+    /* Plain-mode match for the WebGL halo backdrop */
+    box-shadow: 0 0 18vmin 4vmin rgb(28 28 34 / calc(var(--gv-glow, 0) * 0.7));
     outline-offset: -1px;
+    border-radius: 10px;
     object-fit: contain;
     transition: opacity 0.35s var(--ease-smooth);
   }
@@ -110,5 +113,25 @@
 
   @media (min-width: 768px) {
     .gv-figure { inset: 72px 72px 96px; }
+  }
+
+  /* Side controls on landscape screens: arrows beside the photo, count top left opposite
+     the close button. Insets and query match photoArea() in viewer.ts. */
+  @media (min-width: 768px) and (orientation: landscape) {
+    .gv.is-side .gv-figure { inset: 32px 96px; }
+    .gv.is-side .gv-nav { display: contents; }
+    .gv.is-side .gv-arrow { position: absolute; top: 50%; translate: 0 -50%; }
+    .gv.is-side [data-gv-step="-1"] { left: 16px; }
+    .gv.is-side [data-gv-step="1"] { right: 16px; }
+    .gv.is-side .gv-count {
+      position: absolute;
+      top: 16px; left: 16px;
+      height: 44px;
+      padding: 0 16px;
+      display: grid; place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(17, 17, 20, 0.6);
+    }
   }
 </style>

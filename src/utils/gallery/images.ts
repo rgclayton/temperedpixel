@@ -3,8 +3,9 @@ import { getImage } from 'astro:assets';
 import type { Photo } from '../../data/photos';
 import type { GalleryItem } from './render';
 
-const webp = async (image: Photo['image'], width: number) =>
-  (await getImage({ src: image, width: Math.min(width, image.width), format: 'webp', quality: 80 })).src;
+// The viewer's full size gets a higher quality: dark night scenes and saturated lights block up at 80
+const webp = async (image: Photo['image'], width: number, quality = 80) =>
+  (await getImage({ src: image, width: Math.min(width, image.width), format: 'webp', quality })).src;
 
 export interface GalleryImage extends GalleryItem {
   /** For the DOM <img> fallbacks */
@@ -15,7 +16,7 @@ export async function buildGalleryItems(photos: Photo[]): Promise<GalleryImage[]
   return Promise.all(photos.map(async ({ image, alt, focus }) => {
     const ar = image.width / image.height;
     const gridW = ar > 1.2 ? 1200 : 800;
-    const [thumb, grid, full] = await Promise.all([webp(image, 480), webp(image, gridW), webp(image, 2048)]);
+    const [thumb, grid, full] = await Promise.all([webp(image, 480), webp(image, gridW), webp(image, 2048, 90)]);
     return {
       alt, ar, thumb, grid, full, focus,
       srcset: `${thumb} ${Math.min(480, image.width)}w, ${grid} ${Math.min(gridW, image.width)}w`,

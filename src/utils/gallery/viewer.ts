@@ -17,6 +17,8 @@ export interface ViewerHost {
 export interface Viewer {
   open(i: number): void;
   setHost(host: ViewerHost): void;
+  /** Prev/next cycle through the first n items (the grid shows only the featured ones) */
+  setCount(n: number): void;
   readonly isOpen: boolean;
   destroy(): void;
 }
@@ -26,9 +28,13 @@ type Anim =
   | { kind: 'nav'; t0: number; from: number; dir: number };
 
 const OPEN_MS = 650;
+/** Corner radius of the open photo; keep in step with .gv-img in GalleryViewer.astro */
+const RADIUS = 10;
+const sideQuery = matchMedia('(min-width: 768px) and (orientation: landscape)');
 const SCRIM: [number, number, number] = [8 / 255, 8 / 255, 10 / 255];
 
 export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], useGL: boolean): Viewer {
+  let total = items.length;
   const canvas = dialog.querySelector<HTMLCanvasElement>('.gv-canvas')!;
   const img = dialog.querySelector<HTMLImageElement>('.gv-img')!;
   const live = dialog.querySelector<HTMLElement>('[data-gv-live]')!;
@@ -39,11 +45,15 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   let core: Core | null = null;
   let r: Renderer | null = null;
   let gl = useGL;
+  // Glow behind the photo; on prev/next it morphs to the new shape with the photo transition
+  const halo = { rect: null as Rect | null, from: null as Rect | null, t0: -1 };
 
   // Same insets as .gv-figure; the dialog's size leaves out any page scrollbar
   const photoArea = (): Rect => {
     const vw = dialog.clientWidth || innerWidth;
     const vh = dialog.clientHeight || innerHeight;
+    // Matches .gv-figure in GalleryViewer.astro
+    if (tuning.controls === 'side' && sideQuery.matches) return { x: 96, y: 32, w: vw - 192, h: vh - 64 };
     const side = innerWidth >= 768 ? 72 : 24;
     return { x: side, y: 72, w: vw - side * 2, h: vh - 72 - 96 };
   };
@@ -60,7 +70,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   }
 
   function announce() {
-    const n = items.length;
+    const n = total;
     count.textContent = `${String(index + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
     live.textContent = `Photo ${index + 1} of ${n}: ${items[index].alt}`;
     img.alt = items[index].alt;
@@ -73,7 +83,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     // The full size swaps in when it arrives
     grid.then(() => core?.texture(it.full).catch(() => undefined));
     // Neighbours, so prev/next start instantly
-    for (const j of [mod(i + 1, items.length), mod(i - 1, items.length)]) core.texture(items[j].grid).catch(() => undefined);
+    for (const j of [mod(i + 1, total), mod(i - 1, total)]) core.texture(items[j].grid).catch(() => undefined);
     return grid;
   }
 
@@ -88,16 +98,18 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
       const raw = clamp((now - anim.t0) / OPEN_MS);
       const t = anim.kind === 'open' ? raw : 1 - raw;
       const e = easeInOut(t);
-      r.fill([...SCRIM, 0.94 * e]);
+      const rect = anim.tile ? lerpRect(anim.tile, area, e) : lerpRect(scaled(area, 0.92), area, e);
+      // Halo rides the morph; the scrim's alpha fades it
+      halo.rect = rect; halo.t0 = -1;
+      scrim(0.94 * e, rect);
       if (tex) {
-        const rect = anim.tile ? lerpRect(anim.tile, area, e) : lerpRect(scaled(area, 0.92), area, e);
         r.photo(tex, {
           rect,
           focus: anim.tile ? items[index].focus : undefined,
-          radius: radius * (1 - e),
+          radius: radius + (RADIUS - radius) * e,
           temper: raw,
           alpha: anim.tile ? 1 : e,
-          edge: e,
+          edge: tuning.edge,
         });
       }
       if (raw >= 1) {
@@ -107,26 +119,43 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
       return true;
     }
 
-    r.fill([...SCRIM, 0.94]);
+    const busy = haloAt(area, now);
+    scrim(0.94, halo.rect!);
     if (anim?.kind === 'nav') {
       const t = clamp((now - anim.t0) / tuning.transitionMs);
       const from = texFor(anim.from);
-      if (from && tex) r.transition(from, photoRect(anim.from), tex, area, easeInOut(t), anim.dir, tuning.transition, now);
-      else if (tex) r.photo(tex, { rect: area, edge: 1 });
+      if (from && tex) r.transition(from, photoRect(anim.from), tex, area, easeInOut(t), anim.dir, tuning.transition, now, RADIUS);
+      else if (tex) r.photo(tex, { rect: area, radius: RADIUS, edge: tuning.edge });
       if (t >= 1) anim = null;
       return true;
     }
-    if (tex) r.photo(tex, { rect: area, edge: 1 });
-    return false;
+    if (tex) r.photo(tex, { rect: area, radius: RADIUS, edge: tuning.edge });
+    return busy;
+  }
+
+  function haloAt(to: Rect, now: number): boolean {
+    if (halo.t0 < 0 || !halo.from) { halo.rect = to; return false; }
+    const t = clamp((now - halo.t0) / tuning.transitionMs);
+    halo.rect = lerpRect(halo.from, to, easeInOut(t));
+    if (t >= 1) { halo.t0 = -1; return false; }
+    return true;
+  }
+
+  function scrim(alpha: number, around: Rect) {
+    if (tuning.backdrop === 'glow') r!.backdrop([...SCRIM, alpha], around, tuning.glow);
+    else r!.fill([...SCRIM, alpha]);
   }
 
   async function open(i: number) {
     if (dialog.open) return;
-    index = mod(i, items.length);
+    index = mod(i, total);
     ensureGL();
     dialog.classList.toggle('is-gl', gl);
+    dialog.style.setProperty('--gv-glow', String(tuning.backdrop === 'glow' ? tuning.glow : 0));
+    dialog.style.setProperty('--gv-edge', String(tuning.edge / 100));
     announce();
     if (!gl) img.src = items[index].full;
+    dialog.classList.toggle('is-side', tuning.controls === 'side');
     dialog.showModal();
     if (!gl) return;
     // Hold at t=0 (clear scrim, photo over its tile) until the texture is ready
@@ -142,7 +171,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
 
   function step(dir: number) {
     const from = index;
-    index = mod(index + dir, items.length);
+    index = mod(index + dir, total);
     announce();
     if (!gl) {
       img.classList.add('is-swapping');
@@ -151,7 +180,10 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     }
     host?.setActive(index);
     load(index);
-    anim = { kind: 'nav', t0: performance.now(), from, dir };
+    // Morph from the halo's current shape, so quick clicks stay smooth
+    halo.from = halo.rect ?? photoRect(from);
+    halo.t0 = performance.now();
+    anim = { kind: 'nav', t0: halo.t0, from, dir };
     core?.wake();
   }
 
@@ -209,6 +241,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   return {
     open,
     setHost(h) { host = h; },
+    setCount(n) { total = Math.min(Math.max(1, n), items.length); },
     get isOpen() { return dialog.open; },
     destroy() {
       if (dialog.open) dialog.close();
