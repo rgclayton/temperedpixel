@@ -4,6 +4,8 @@ import { FILL_FRAG, GLOW_VERT, GLOW_FRAG, FULL_VERT, PHOTO_FRAG, PHOTO_VERT, TRA
 
 /** One photo's URLs and shape, built server-side */
 export interface GalleryItem {
+  /** URL hash for a direct link, from the file name */
+  id: string;
   alt: string;
   ar: number;
   thumb: string;

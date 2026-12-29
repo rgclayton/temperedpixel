@@ -15,7 +15,10 @@ export interface ViewerHost {
 }
 
 export interface Viewer {
-  open(i: number): void;
+  /** fromLink: the URL already names this photo, so don't add a history entry */
+  open(i: number, opts?: { fromLink?: boolean }): void;
+  /** Index of the photo a URL hash links to, or -1 */
+  indexFor(hash: string): number;
   setHost(host: ViewerHost): void;
   /** Prev/next cycle through the first n items (the grid shows only the featured ones) */
   setCount(n: number): void;
@@ -49,6 +52,39 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   let core: Core | null = null;
   let r: Renderer | null = null;
   let gl = useGL;
+  // Direct links: the open photo's id is the URL hash. Opening adds a history entry, so Back
+  // closes the viewer. A viewer opened from a link replaces the hash instead, so closing never
+  // leaves the page. Base.astro's __popGate lets these Back/Forward steps skip Astro's router.
+  let pushed = false;
+  let expectPop = false;
+  const withHash = (id: string | null) => {
+    const url = new URL(location.href);
+    url.hash = id ?? '';
+    return id ? url.href : url.href.replace(/#$/, '');
+  };
+  function clearLink() {
+    if (pushed) { pushed = false; expectPop = true; history.back(); }
+    else if (location.hash) history.replaceState(history.state, '', withHash(null));
+  }
+  // True when the step belongs to the viewer
+  const onPop = (e: PopStateEvent): boolean => {
+    if (expectPop) { expectPop = false; return true; }
+    if (dialog.open && pushed) { pushed = false; close(true); return true; }
+    if ((e.state as { gv?: boolean } | null)?.gv) {
+      // Forward into a viewer entry
+      const i = indexFor(location.hash);
+      if (i >= 0 && i < total && !dialog.open) { open(i, { fromLink: true }); pushed = true; }
+      return true;
+    }
+    return false;
+  };
+  const gate = window as Window & { __popGate?: (e: PopStateEvent) => boolean };
+  gate.__popGate = onPop;
+  function indexFor(hash: string) {
+    const id = decodeURIComponent(hash.replace(/^#/, ''));
+    return id ? items.findIndex((it) => it.id === id) : -1;
+  }
+
   // Glow behind the photo; on prev/next it morphs to the new shape with the photo transition
   const halo = { rect: null as Rect | null, from: null as Rect | null, t0: -1 };
 
@@ -150,9 +186,11 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     else r!.fill([...SCRIM, alpha]);
   }
 
-  async function open(i: number) {
+  async function open(i: number, opts: { fromLink?: boolean } = {}) {
     if (dialog.open) return;
     index = mod(i, total);
+    if (opts.fromLink) { pushed = false; history.replaceState(history.state, '', withHash(items[index].id)); }
+    else { pushed = true; history.pushState({ ...history.state, gv: true }, '', withHash(items[index].id)); }
     ensureGL();
     dialog.classList.toggle('is-gl', gl);
     dialog.style.setProperty('--gv-glow', String(tuning.backdrop === 'glow' ? tuning.glow : 0));
@@ -176,6 +214,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
   function step(dir: number) {
     const from = index;
     index = mod(index + dir, total);
+    history.replaceState(history.state, '', withHash(items[index].id));
     announce();
     if (!gl) {
       img.classList.add('is-swapping');
@@ -191,8 +230,10 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     core?.wake();
   }
 
-  function close() {
+  /** fromHistory: Back already removed the link */
+  function close(fromHistory = false) {
     if (!dialog.open || anim?.kind === 'close') return;
+    if (!fromHistory) clearLink();
     if (!gl) { finishClose(); return; }
     anim = { kind: 'close', t0: performance.now(), tile: host?.getRect(index) ?? null };
     core?.wake();
@@ -212,6 +253,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
     else if ((e.target as HTMLElement).closest('[data-gv-explore]') && explore) {
       // Straight out, no morph back to the tile: the next view takes over
       anim = null;
+      clearLink();
       dialog.close();
       host?.setActive(null);
       explore.run(index);
@@ -251,6 +293,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
 
   return {
     open,
+    indexFor,
     setHost(h) { host = h; },
     setCount(n) { total = Math.min(Math.max(1, n), items.length); },
     setExplore(action) {
@@ -271,6 +314,7 @@ export function createViewer(dialog: HTMLDialogElement, items: GalleryItem[], us
       dialog.removeEventListener('wheel', stopScroll);
       dialog.removeEventListener('touchmove', stopScroll);
       removeEventListener('resize', onResize);
+      if (gate.__popGate === onPop) delete gate.__popGate;
       core?.destroy();
     },
   };

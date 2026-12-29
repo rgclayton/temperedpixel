@@ -57,6 +57,11 @@ const ogImageURL = new URL(ogImage, Astro.site);
     <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
     <link rel="prefetch" href={loraUrl} as="font" type="font/woff2" crossorigin />
+    <!-- Runs before the router's own listener, so the photo viewer can claim Back/Forward
+         steps between its direct links instead of the router re-rendering the page -->
+    <script is:inline>
+      addEventListener('popstate', (e) => { if (window.__popGate?.(e)) e.stopImmediatePropagation(); });
+    </script>
     <ClientRouter />
   </head>
   <body>

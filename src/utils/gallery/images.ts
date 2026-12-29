@@ -12,13 +12,19 @@ export interface GalleryImage extends GalleryItem {
   srcset: string;
 }
 
+// File name without folders, Astro's build hash or extension: /_astro/nyc-bw.Ab12.jpg -> nyc-bw
+export const photoId = (src: string) => src.split('?')[0].split('/').pop()!.split('.')[0];
+
 export async function buildGalleryItems(photos: Photo[]): Promise<GalleryImage[]> {
-  return Promise.all(photos.map(async ({ image, alt, focus }) => {
+  const ids = photos.map(({ image }) => photoId(image.src));
+  const dupe = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (dupe) throw new Error(`Two gallery photos share the link id "${dupe}"`);
+  return Promise.all(photos.map(async ({ image, alt, focus }, i) => {
     const ar = image.width / image.height;
     const gridW = ar > 1.2 ? 1200 : 800;
     const [thumb, grid, full] = await Promise.all([webp(image, 480), webp(image, gridW), webp(image, 2048, 90)]);
     return {
-      alt, ar, thumb, grid, full, focus,
+      id: ids[i], alt, ar, thumb, grid, full, focus,
       srcset: `${thumb} ${Math.min(480, image.width)}w, ${grid} ${Math.min(gridW, image.width)}w`,
     };
   }));

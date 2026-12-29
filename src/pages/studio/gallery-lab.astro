@@ -403,6 +403,25 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
     const start = (new URLSearchParams(location.search).get('c') ?? 'a') as Id;
     const btn = [...conceptBtns].find((b) => b.dataset.conceptBtn === start) ?? conceptBtns[0];
     btn.click();
+
+    // Direct link: open the photo named in the URL hash
+    function openLinked(i: number) {
+      if (currentId !== 'a') { viewer!.open(i, { fromLink: true }); return; }
+      if (i < featured) {
+        // Bring its tile into view first, so the viewer grows out of it
+        const r = gridTile(i)!.getBoundingClientRect();
+        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+      } else if (gl) {
+        openExplore(i, exploreBtns[0]);
+      } else {
+        // The plain grid only steps through its own photos; widen it while this one is open
+        viewer!.setCount(items.length);
+        document.querySelector('.gv')!.addEventListener('close', () => viewer?.setCount(featured), { once: true });
+      }
+      viewer!.open(i, { fromLink: true });
+    }
+    const linked = viewer.indexFor(location.hash);
+    if (linked >= 0) openLinked(linked);
   });
 </script>
 
