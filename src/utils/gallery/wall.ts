@@ -11,7 +11,12 @@ import type { Viewer, ViewerHost } from './viewer';
 const RADIUS = 6;
 const DRIFT = { x: -14, y: -6 };
 
-export function createWall(root: HTMLElement, items: GalleryItem[], viewer: Viewer, useGL: boolean): Concept {
+export interface WallOptions {
+  /** Photo to centre on the first frame */
+  start?: number;
+}
+
+export function createWall(root: HTMLElement, items: GalleryItem[], viewer: Viewer, useGL: boolean, opts: WallOptions = {}): Concept {
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-index]')];
   const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
   let tiles: WallTile[] = [];
@@ -73,7 +78,17 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
   core.loop((now, dt) => {
     const { w, h } = core.view;
     const cw = w < 640 ? 150 : 240;
-    if (cw !== colW || !wall) { colW = cw; wall = buildWall(items.map((it) => it.ar), colW, 16); }
+    if (cw !== colW || !wall) {
+      const first = !wall;
+      colW = cw;
+      wall = buildWall(items.map((it) => it.ar), colW, 16);
+      // Column 0 holds every photo in order, so the start photo is always there
+      const s = first && opts.start != null ? wall.columns[0].items.find((it) => it.photo === opts.start) : undefined;
+      if (s) {
+        cam.x = w / 2 - (wall.columns[0].x + colW / 2);
+        cam.y = h / 2 - (s.y + wall.columns[0].offset + s.h / 2);
+      }
+    }
 
     const paused = viewer.isOpen;
     if (target) {

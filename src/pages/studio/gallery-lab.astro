@@ -56,8 +56,12 @@ const sizes = '(min-width: 1400px) 250px, (min-width: 1200px) 20vw, (min-width: 
 // column count; CSS container queries pick one. Must match --unit and --gap-units below.
 const UNIT = 200;
 const GAP_UNITS = 13;
-const layouts = [2, 3, 4, 5].map((n) => masonry(featured.map((it) => it.ar), n, UNIT, GAP_UNITS));
-const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
+// The Explore card takes the last slot, so it fills the shortest column at the end
+const END_AR = 0.8;
+const rest = items.slice(featured.length);
+const preview = rest.slice(0, 4);
+const layouts = [2, 3, 4, 5].map((n) => masonry([...featured.map((it) => it.ar), END_AR], n, UNIT, GAP_UNITS));
+const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l, k) => [
   [`--c${k + 2}`, l[i].col],
   [`--r${k + 2}`, l[i].row],
 ]).concat([['--span', layouts[0][i].span]])));
@@ -89,6 +93,19 @@ const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k
               </button>
             </li>
           ))}
+          {rest.length > 0 && (
+            <li class="ga-tile ga-end" style={tileVars[featured.length]} data-explore-end hidden>
+              <button type="button" class="ga-end-btn" data-explore data-explore-from="end">
+                <span class="ga-end-mosaic" aria-hidden="true">
+                  {preview.map((it) => <img src={it.thumb} alt="" loading="lazy" decoding="async" />)}
+                </span>
+                <span class="ga-end-text">
+                  <span class="ga-end-title">Explore all {items.length}</span>
+                  <span class="ga-end-sub">{rest.length} more photos →</span>
+                </span>
+              </button>
+            </li>
+          )}
         </ul>
         <canvas class="ga-canvas" aria-hidden="true"></canvas>
       </div>
@@ -263,7 +280,9 @@ const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k
     // Wall: in-page width, plus a full-screen mode (fixed over the nav and title)
     const wall = page.querySelector<HTMLElement>('.gb')!;
     const fullBtn = wall.querySelector<HTMLButtonElement>('[data-wall-full]')!;
-    const exploreBtn = page.querySelector<HTMLButtonElement>('[data-explore]')!;
+    const exploreBtns = [...page.querySelectorAll<HTMLButtonElement>('[data-explore]')];
+    const exploreEnd = page.querySelector<HTMLElement>('[data-explore-end]');
+    let exploreFrom: HTMLButtonElement = exploreBtns[0];
     group(lab, 'wall', (id) => { wall.classList.toggle('is-contained', id === 'contained'); });
     wall.classList.add('is-contained');
     const setFull = (on: boolean) => {
@@ -273,41 +292,73 @@ const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k
       fullBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Show wall full screen');
     };
     fullBtn.addEventListener('click', () => {
-      if (explore) closeExplore(true);
+      if (explore) closeExplore(true, true);
       else setFull(!wall.classList.contains('is-full'));
     });
 
     // Explore (prototype): the grid opens the wall full screen over itself; the grid stays underneath
-    exploreBtn.hidden = !gl;
-    exploreBtn.addEventListener('click', () => {
+    exploreBtns[0].hidden = !gl;
+    if (exploreEnd) exploreEnd.hidden = !gl;
+    // The grid photo nearest the middle of the screen
+    const centreTile = () => {
+      let best = 0, bd = Infinity;
+      sections.a.querySelectorAll<HTMLElement>('.ga-btn[data-index]').forEach((b) => {
+        const r = b.getBoundingClientRect();
+        const d = Math.hypot(r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2);
+        if (d < bd) { bd = d; best = Number(b.dataset.index); }
+      });
+      return best;
+    };
+    exploreBtns.forEach((btn) => btn.addEventListener('click', () => {
       if (explore || currentId !== 'a') return;
+      exploreFrom = btn;
       exploreY = scrollY;
+      // From the end card, start on the photos the grid doesn't show
+      const start = btn.dataset.exploreFrom === 'end' ? featured : centreTile();
       sections.b.hidden = false;
-      explore = createWall(sections.b, items, viewer!, gl);
-      viewer!.setHost(explore.host);
-      viewer!.setCount(items.length);
+      // Full screen first, so the wall lays out once at its final size
       wall.classList.add('is-explore');
       setFull(true);
+      explore = createWall(sections.b, items, viewer!, gl, { start });
+      viewer!.setHost(explore.host);
+      viewer!.setCount(items.length);
       fullBtn.focus();
-    });
-    function closeExplore(refocus: boolean) {
-      if (!explore) return;
+    }));
+    let leaving = false;
+    function closeExplore(refocus: boolean, animate = false) {
+      if (!explore || (leaving && animate)) return;
+      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        leaving = true;
+        wall.classList.add('is-leaving');
+        const stage = wall.querySelector<HTMLElement>('.gb-stage')!;
+        // The hint's own animation bubbles up too, so check the target
+        const done = (e?: AnimationEvent) => {
+          if (e && e.target !== stage) return;
+          clearTimeout(t);
+          stage.removeEventListener('animationend', done);
+          closeExplore(refocus);
+        };
+        const t = setTimeout(done, 500);
+        stage.addEventListener('animationend', done);
+        return;
+      }
+      leaving = false;
       explore.destroy();
       explore = null;
-      wall.classList.remove('is-explore');
+      wall.classList.remove('is-explore', 'is-leaving');
       setFull(false);
       sections.b.hidden = currentId !== 'b';
       if (current) viewer!.setHost(current.host);
       viewer!.setCount(currentId === 'a' ? featured : items.length);
       // Back to where the grid was
       scrollTo({ top: exploreY, behavior: 'instant' });
-      if (refocus) exploreBtn.focus({ preventScroll: true });
+      if (refocus) exploreFrom.focus({ preventScroll: true });
     }
 
     const onKey = (e: KeyboardEvent) => {
       // The viewer handles its own Esc
       if (e.key !== 'Escape' || !wall.classList.contains('is-full') || document.querySelector('dialog[open]')) return;
-      if (explore) { closeExplore(true); return; }
+      if (explore) { closeExplore(true, true); return; }
       setFull(false);
       fullBtn.focus();
     };
@@ -454,7 +505,9 @@ const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k
   .gb-full:hover { border-color: var(--accent-text); color: var(--accent-text); }
   .gb.is-explore .gb-stage { animation: explore-in 0.45s var(--ease-smooth) both; }
   .gb.is-explore .gb-hint { animation: explore-hint 3s 0.45s both; }
+  .gb.is-explore.is-leaving .gb-stage { animation: explore-out 0.3s var(--ease-smooth) both; }
   @keyframes explore-in { from { opacity: 0; scale: 1.04; } }
+  @keyframes explore-out { to { opacity: 0; scale: 1.04; } }
   @keyframes explore-hint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
   .ga-bar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
@@ -470,7 +523,31 @@ const tileVars = featured.map((_, i) => Object.fromEntries(layouts.flatMap((l, k
     transition: border-color 0.2s, color 0.2s, background 0.2s;
   }
   .ga-explore:hover { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-glow); }
-  .ga-explore[hidden] { display: none; }
+  .ga-explore[hidden], .ga-end[hidden] { display: none; }
+
+  /* End of the grid: a card into Explore, previewing photos the grid doesn't show */
+  .ga-end-btn {
+    position: relative; z-index: 2;
+    display: grid; grid-template-rows: 1fr auto;
+    width: 100%; height: calc(100% - var(--unit) * 13);
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--bg-card);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .ga-end-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; min-height: 0; }
+  .ga-end-mosaic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; opacity: 0.55; transition: opacity 0.3s, scale 0.6s var(--ease-smooth); }
+  .ga-end-text { display: grid; gap: 4px; padding: 14px 16px; }
+  .ga-end-title { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .ga-end-sub { font-size: 14px; color: var(--text-dim); }
+  .ga-end-btn:hover { border-color: var(--accent-text); }
+  .ga-end-btn:hover .ga-end-mosaic img { opacity: 0.85; scale: 1.04; }
+  .ga-end-btn:hover .ga-end-sub { color: var(--accent-text); }
   .gb-full-close, .gb.is-full .gb-full-open { display: none; }
   .gb.is-full .gb-full-close { display: inline; }
   .gb-canvas {
