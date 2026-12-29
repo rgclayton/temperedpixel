@@ -1,0 +1,222 @@
+---
+import Lesson from '../../../layouts/Lesson.astro';
+import Playground from '../../../components/learn/Playground.astro';
+import { FULLSCREEN_VERT } from '../../../learn/lib/gl';
+import { TRIANGLE_VERT, SOLID_FRAG } from '../../../learn/webgl/02-the-pipeline/shaders';
+import uvFrag from '../../../learn/webgl/02-the-pipeline/first.frag?raw';
+
+const steps = [
+  {
+    title: 'Get a context',
+    text: 'The context is your handle to the GPU; every WebGL call goes through it. getContext returns null when WebGL2 isn’t available, so always check.',
+    code: `const gl = canvas.getContext('webgl2');
+if (!gl) throw new Error('No WebGL2');`,
+  },
+  {
+    title: 'Clear the canvas',
+    text: 'viewport tells WebGL how many device pixels to draw into. Colours are 0 to 1, not 0 to 255: purple #a259ff is (0.635, 0.349, 1.0).',
+    code: `gl.viewport(0, 0, canvas.width, canvas.height);
+gl.clearColor(0.635, 0.349, 1.0, 1.0);
+gl.clear(gl.COLOR_BUFFER_BIT);`,
+  },
+  {
+    title: 'Compile two shaders',
+    text: 'Shaders are small programs the graphics driver compiles while the page runs. The vertex shader places corners; the fragment shader colours pixels. Linking joins them into one program.',
+    code: `const vs = gl.createShader(gl.VERTEX_SHADER);
+gl.shaderSource(vs, vertexSource);
+gl.compileShader(vs);
+// ...the same for the fragment shader, then:
+const program = gl.createProgram();
+gl.attachShader(program, vs);
+gl.attachShader(program, fs);
+gl.linkProgram(program);`,
+    shaders: [
+      { label: 'Vertex shader', code: TRIANGLE_VERT },
+      { label: 'Fragment shader', code: SOLID_FRAG },
+    ],
+  },
+  {
+    title: 'Draw a triangle',
+    text: 'drawArrays asks for 3 vertices. There’s no vertex buffer: the shader picks each corner from a constant array using gl_VertexID (0, 1, 2). WebGL2 still wants a vertex array object bound, even an empty one.',
+    code: `gl.useProgram(program);
+gl.bindVertexArray(gl.createVertexArray());
+gl.drawArrays(gl.TRIANGLES, 0, 3);`,
+  },
+  {
+    title: 'Cover the screen',
+    text: 'Swap in a vertex shader whose triangle is bigger than the screen, and a fragment shader that colours by position. Now the fragment shader runs for every pixel. This is the setup behind every full-screen effect on this site.',
+    code: `// Same draw call, different program
+gl.useProgram(fullScreenProgram);
+gl.drawArrays(gl.TRIANGLES, 0, 3);`,
+    shaders: [
+      { label: 'Vertex shader (FULLSCREEN_VERT)', code: FULLSCREEN_VERT },
+      { label: 'Fragment shader', code: uvFrag },
+    ],
+  },
+];
+---
+
+<Lesson num="02" description="Get a context, compile two shaders and draw one triangle: the steps behind every WebGL effect.">
+  <p class="lede">
+    Every WebGL effect takes the same few steps: get a context, compile two small programs, draw a
+    triangle. Step through them one at a time, then see the trick every full-screen effect on this
+    site uses: one triangle that’s bigger than the screen.
+  </p>
+
+  <h2>Five steps to a pixel</h2>
+  <section class="demo split" data-demo="steps" aria-label="Five steps to a pixel">
+    <div>
+      <div class="segmented" role="group" aria-label="Step">
+        {steps.map((s, i) => <button type="button" data-step={i + 1} aria-pressed={i === 0 ? 'true' : 'false'}>{i + 1}. {s.title}</button>)}
+      </div>
+      <canvas class="photo" aria-label="Result of the selected step"></canvas>
+      <p class="log" aria-live="polite"></p>
+    </div>
+    <div>
+      {steps.map((s, i) => (
+        <div class="step-panel" data-step-panel={i + 1} hidden={i !== 0}>
+          <h3>{i + 1}. {s.title}</h3>
+          <p>{s.text}</p>
+          <pre><code>{s.code}</code></pre>
+          {s.shaders?.map((sh) => (
+            <details>
+              <summary>{sh.label}</summary>
+              <pre><code>{sh.code}</code></pre>
+            </details>
+          ))}
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <h2>What runs where</h2>
+  <ol class="pipeline">
+    <li><strong>Your JavaScript</strong>Sets up the program and says “draw 3 vertices”.</li>
+    <li class="gpu"><strong>Vertex shader</strong>Runs once per corner. Outputs where it goes in clip space.</li>
+    <li class="gpu"><strong>Rasteriser</strong>Works out which pixels the triangle covers. Not programmable.</li>
+    <li class="gpu"><strong>Fragment shader</strong>Runs once per covered pixel, thousands at a time. Outputs a colour.</li>
+    <li><strong>Canvas</strong>The browser composites the result into the page.</li>
+  </ol>
+  <p class="pipeline-key"><span>Purple border</span>: runs on the GPU.</p>
+  <p>
+    Values the vertex shader writes to an <code>out</code> variable, like <code>vUv</code>, are blended
+    across the triangle on the way to the fragment shader. That’s why <code>vUv</code> is a smooth
+    0-to-1 gradient even though only three corners set it.
+  </p>
+
+  <h2>Why one big triangle?</h2>
+  <p>
+    Clip space runs from −1 to 1 on both axes, whatever the canvas size. The full-screen triangle
+    reaches to 3, so it covers that whole square. Zoom out to see it.
+  </p>
+  <section class="demo" data-demo="clip" aria-label="Full-screen triangle, zoomed out">
+    <div class="clip-demo">
+      <canvas aria-label="The full-screen triangle drawn smaller so its corners are visible"></canvas>
+      <div class="screen"><span>canvas</span></div>
+      <span class="vertex"></span><span class="vertex"></span><span class="vertex"></span>
+    </div>
+    <div class="controls" role="group" aria-label="Triangle view">
+      <label>Zoom <input type="range" min="0.3" max="1" step="0.01" value="0.3" data-setting="zoom"> <output></output></label>
+      <label><input type="checkbox" data-setting="quad"> Draw a two-triangle quad instead</label>
+    </div>
+    <p class="log"></p>
+  </section>
+  <ul>
+    <li>The GPU clips off everything outside the dashed box before the fragment shader runs, so the oversized parts cost nothing.</li>
+    <li>A quad needs two triangles. Turn it on and look at the diagonal: GPUs shade pixels in 2×2 blocks, so blocks on that shared edge get shaded twice.</li>
+    <li>No vertex buffer: the corners come from <code>gl_VertexID</code> with a bit of bit-twiddling:</li>
+  </ul>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>gl_VertexID</th><th><code>(id &lt;&lt; 1) &amp; 2</code></th><th><code>id &amp; 2</code></th><th>× 2 − 1</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>0</td><td>0</td><td>(−1, −1)</td></tr>
+        <tr><td>1</td><td>2</td><td>0</td><td>(3, −1)</td></tr>
+        <tr><td>2</td><td>0</td><td>2</td><td>(−1, 3)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Map it to the helper</h2>
+  <p>
+    Lesson 01’s <code>src/learn/lib/gl.ts</code> is these steps plus error handling. When you read
+    it, this is what each part does:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Step</th><th>WebGL calls</th><th>In gl.ts</th></tr></thead>
+      <tbody>
+        <tr><td>Context</td><td><code>getContext('webgl2')</code></td><td><code>createStage()</code></td></tr>
+        <tr><td>Compile</td><td><code>createShader</code>, <code>shaderSource</code>, <code>compileShader</code></td><td><code>compile()</code></td></tr>
+        <tr><td>Link</td><td><code>createProgram</code>, <code>attachShader</code>, <code>linkProgram</code></td><td><code>createProgram()</code></td></tr>
+        <tr><td>Draw</td><td><code>viewport</code>, <code>useProgram</code>, <code>bindVertexArray</code>, <code>drawArrays</code></td><td><code>stage.draw()</code></td></tr>
+        <tr><td>Extras</td><td>Uniforms, resizing with DPR, keeping the last good program</td><td><code>readUniforms</code>, <code>resize</code>, <code>setFragment()</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Playground</h2>
+  <p>
+    Your first fragment shader. It runs once for every pixel and only decides one thing: that
+    pixel’s colour. <code>vUv</code> says where the pixel is. Edit it; it recompiles as you type.
+  </p>
+  <Playground label="Preview of your fragment shader" />
+
+  <h2>Try this</h2>
+  <ol class="exercises">
+    <li>
+      <p><strong>Solid purple.</strong> Fill the whole canvas with TemperedPixel purple.</p>
+      <details><summary>Solution</summary><pre><code>outColor = vec4(0.635, 0.349, 1.0, 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Swap the axes.</strong> Put <code>vUv.y</code> in red and <code>vUv.x</code> in green. Predict the corners before you look.</p>
+      <details><summary>Solution</summary><pre><code>outColor = vec4(vUv.y, vUv.x, 0.5, 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Fade to purple.</strong> Black on the left, purple on the right.</p>
+      <details><summary>Hint</summary><p>Multiply a colour by a number between 0 and 1 to darken it.</p></details>
+      <details><summary>Solution</summary><pre><code>vec3 purple = vec3(0.635, 0.349, 1.0);
+outColor = vec4(purple * vUv.x, 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Two halves.</strong> Make the left half straw and the right half purple. (Lesson 04 shows a way without <code>if</code>.)</p>
+      <details><summary>Solution</summary><pre><code>vec3 straw = vec3(0.94, 0.84, 0.55);
+vec3 purple = vec3(0.635, 0.349, 1.0);
+outColor = vec4(vUv.x &lt; 0.5 ? straw : purple, 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Pixels instead of uv.</strong> <code>gl_FragCoord.xy</code> is the pixel’s position in device pixels. Recreate the original gradient using it instead of <code>vUv</code>.</p>
+      <details><summary>Hint</summary><p>The playground sends <code>uResolution</code>, the canvas size in device pixels. Declare it with <code>uniform vec2 uResolution;</code> above <code>main</code>.</p></details>
+      <details><summary>Solution</summary><pre><code>uniform vec2 uResolution;
+// ...
+vec2 uv = gl_FragCoord.xy / uResolution;
+outColor = vec4(uv, 0.5, 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Break it on purpose.</strong> Delete the <code>#version 300 es</code> line. Read the errors: without it, the browser treats the shader as the older WebGL1 language, where <code>in</code> and <code>out</code> don’t exist. It must be the very first line.</p>
+    </li>
+    <li>
+      <p><strong>Think about it.</strong> Say the preview is 450 × 300 CSS pixels on a 2× DPR screen. How many times does the fragment shader run per frame? Per second at 60 fps?</p>
+      <details><summary>Answer</summary><p>900 × 600 = 540,000 per frame, about 32 million per second. The vertex shader still runs 3 times per frame. That’s why fragment shaders need to stay cheap, and why the site caps DPR.</p></details>
+    </li>
+  </ol>
+
+  <h2>Takeaways</h2>
+  <ul>
+    <li>Context, compile, link, draw. Every WebGL program starts this way.</li>
+    <li>The vertex shader runs per corner; the fragment shader runs per pixel. Almost all effect work happens in the fragment shader.</li>
+    <li>One oversized triangle covers the canvas with no buffers; the GPU clips the rest for free.</li>
+  </ul>
+
+  <h3>Go further</h3>
+  <ul>
+    <li><a href="https://webgl2fundamentals.org/webgl/lessons/webgl-fundamentals.html">WebGL2 Fundamentals</a>: the same steps with vertex buffers, which you’ll need for real geometry.</li>
+  </ul>
+</Lesson>
+
+<script>
+  import { runLesson } from '../../../learn/lib/lesson-page';
+  import { mountLesson } from '../../../learn/webgl/02-the-pipeline/main';
+
+  runLesson('02', mountLesson);
+</script>
