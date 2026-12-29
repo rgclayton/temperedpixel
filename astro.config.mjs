@@ -17,11 +17,12 @@ export default defineConfig({
   compressHTML: true,
 
   // Keep vendor prefixes (e.g. -webkit-backdrop-filter) for Safari 16.4+ in minified CSS
-  vite: { build: { cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] } },
+  // three.js and CodeMirror (~520 KB each) are lazy chunks on /learn pages only
+  vite: { build: { cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'], chunkSizeWarningLimit: 600 } },
 
   // Fetch a page's HTML on hover/focus so navigation starts instantly
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 
-  // Keep noindex pages (the lab, 404) out of the sitemap
-  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/(glass-lab|gallery-lab|showcase-[a-z]))\/?$/.test(page) })],
+  // Keep noindex pages (labs, drafts in /learn, 404) out of the sitemap
+  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/(glass-lab|gallery-lab|showcase-[a-z]))\/?$/.test(page) && !page.includes('/learn/') })],
 });

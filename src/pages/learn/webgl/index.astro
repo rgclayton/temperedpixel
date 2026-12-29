@@ -1,0 +1,27 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { webglLessons } from '../../../learn/webgl/lessons';
+import '../../../styles/learn.css';
+---
+
+<Base title="Learn WebGL" description="A hands-on WebGL2 track with live shader editors and exercises." noindex>
+  <div class="learn">
+    <p class="crumbs">Learn <span aria-hidden="true">/</span> WebGL</p>
+    <h1>WebGL</h1>
+    <p class="lede">
+      From choosing a setup to building the TemperedPixel photo gallery. Each lesson has a live
+      shader editor and exercises.
+    </p>
+    <ol class="list">
+      {webglLessons.map((l) => (
+        <li>
+          {l.slug ? (
+            <a href={`/learn/webgl/${l.slug}/`}><span class="num">{l.num}</span>{l.title} <small>{l.summary}</small></a>
+          ) : (
+            <span class="soon"><span class="num">{l.num}</span>{l.title} <small>{l.summary} · coming soon</small></span>
+          )}
+        </li>
+      ))}
+    </ol>
+  </div>
+</Base>
