@@ -13,6 +13,12 @@ export default defineConfig({
   // Inline the small site CSS so first paint doesn't wait on stylesheet requests
   build: { inlineStylesheets: 'always' },
 
+  // Astro 7 defaults to JSX whitespace rules, which join inline words ("2026Senior"); keep HTML rules
+  compressHTML: true,
+
+  // Keep vendor prefixes (e.g. -webkit-backdrop-filter) for Safari 16.4+ in minified CSS
+  vite: { build: { cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] } },
+
   // Fetch a page's HTML on hover/focus so navigation starts instantly
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 

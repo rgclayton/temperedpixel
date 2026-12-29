@@ -64,8 +64,8 @@ function webpWithXmp(data: Uint8Array, width: number, height: number) {
 
 const service: LocalImageService = {
   ...sharpService,
-  async transform(inputBuffer, transform, config) {
-    const out = await sharpService.transform(inputBuffer, transform, config);
+  async transform(inputBuffer, transform, config, logger) {
+    const out = await sharpService.transform(inputBuffer, transform, config, logger);
     // Photos are the only JPEG sources; screenshots are PNG/WebP
     if (!/\.jpe?g(\?|$)/i.test(String(transform.src))) return out;
     if (out.format === 'jpeg' || out.format === 'jpg') return { ...out, data: jpegWithXmp(out.data) };
