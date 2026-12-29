@@ -18,7 +18,9 @@ const og = await getImage({ src: galleryPhotos[0].image, width: 1200, height: 63
 </Base>
 
 <style>
-  .photo-page { padding: 120px var(--page-inline) 120px; }
+  /* Clip here, not on the gallery, so the canvas bleed shows in the page padding
+     without adding a horizontal scrollbar */
+  .photo-page { padding: 120px var(--page-inline) 120px; overflow-x: clip; }
   .intro { max-width: 640px; margin-bottom: 24px; }
   .eyebrow {
     font-family: var(--font-mono); font-weight: 500;
