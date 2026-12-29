@@ -38,7 +38,7 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
         {featured.map((it, i) => (
           <li class="ga-tile" style={tileVars[i]}>
             <button type="button" class="ga-btn" data-index={i}>
-              <img src={it.thumb} srcset={it.srcset} sizes={sizes} alt={it.alt} loading={i < 8 ? 'eager' : 'lazy'} decoding="async" />
+              <img src={it.thumb} srcset={it.srcset} sizes={sizes} alt={it.alt} loading={i < 2 ? 'eager' : 'lazy'} fetchpriority={i === 0 ? 'high' : undefined} decoding="async" />
             </button>
           </li>
         ))}
