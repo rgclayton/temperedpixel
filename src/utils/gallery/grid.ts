@@ -62,12 +62,19 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
   let lastScroll = scrollY;
   let vel = 0;
   let canvasTop = -1;
+  // Phone toolbars change innerHeight mid-scroll; sizing to the tallest view seen avoids
+  // reallocating the canvas each time. Reset when the width changes (rotation).
+  let tall = { w: innerWidth, h: innerHeight };
+  // Touch scroll reports uneven steps, so smooth its velocity more before it bends tiles
+  const velRate = matchMedia('(pointer: coarse)').matches ? 4 : 10;
 
   // Keep the canvas over the visible part of the grid, with spare above and below
   function place() {
+    if (innerWidth !== tall.w) tall = { w: innerWidth, h: innerHeight };
+    else tall.h = Math.max(tall.h, innerHeight);
     const w = wrap.getBoundingClientRect();
-    const over = innerHeight * 0.3;
-    const h = Math.min(w.height, innerHeight + over * 2);
+    const over = tall.h * 0.3;
+    const h = Math.min(w.height, tall.h + over * 2);
     const want = clamp(-w.top - over, 0, Math.max(0, w.height - h));
     if (canvas.style.height !== `${h + BLEED * 2}px`) canvas.style.height = `${h + BLEED * 2}px`;
     if (canvasTop < 0 || Math.abs(want - canvasTop) > over * 0.6 || want === 0 || want === w.height - h) {
@@ -80,7 +87,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
     const c = canvas.getBoundingClientRect();
     const v = (scrollY - lastScroll) / Math.max(dt, 1 / 120);
     lastScroll = scrollY;
-    vel += (v - vel) * Math.min(1, dt * 10);
+    vel += (v - vel) * Math.min(1, dt * velRate);
     if (Math.abs(vel) < 2) vel = 0;
     const bend = clamp(-vel * 0.012, -36, 36) * tuning.bend;
     const rgb = clamp(vel * 0.0025, -5, 5) * tuning.bend;
@@ -155,7 +162,8 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
     return busy;
   });
 
-  const onScroll = () => core.wake();
+  // Place before the frame, so the core sizes the buffer to the canvas it draws into
+  const onScroll = () => { place(); core.wake(); };
   const onMove = (e: PointerEvent) => { mouse = { x: e.clientX, y: e.clientY }; if (hover >= 0) core.wake(); };
   const onOver = (e: PointerEvent) => {
     // Touch has no hover; a tap would leave a tile stuck lit
@@ -169,6 +177,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
     core.wake();
   };
   addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll);
   addEventListener('pointermove', onMove, { passive: true });
   root.addEventListener('pointerover', onOver);
   root.addEventListener('pointerleave', onOver);
@@ -182,6 +191,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
     destroy() {
       root.removeEventListener('click', onClick);
       removeEventListener('scroll', onScroll);
+      removeEventListener('resize', onScroll);
       removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerover', onOver);
       root.removeEventListener('pointerleave', onOver);
