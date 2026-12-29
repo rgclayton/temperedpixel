@@ -130,8 +130,8 @@ export function createStage(canvas: HTMLCanvasElement, { dprCap = 2 } = {}): Sta
         if (!u) continue; // the compiler drops unused uniforms; that's fine
         const { loc, type } = u;
         if (typeof value === 'number') {
-          // Samplers take a texture unit number, not a float
-          if (type === gl.SAMPLER_2D) gl.uniform1i(loc, value);
+          // Samplers take a texture unit number; ints and bools need the int setter too
+          if (type === gl.SAMPLER_2D || type === gl.INT || type === gl.BOOL) gl.uniform1i(loc, value);
           else gl.uniform1f(loc, value);
         } else if (value.length === 2) gl.uniform2fv(loc, value);
         else if (value.length === 3) gl.uniform3fv(loc, value);

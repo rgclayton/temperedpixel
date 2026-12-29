@@ -1,0 +1,21 @@
+---
+interface Props {
+  /** Describes what the preview shows, for screen readers */
+  label: string;
+}
+const { label } = Astro.props;
+---
+
+<section class="playground" data-playground>
+  <div class="editor"></div>
+  <div class="preview">
+    <canvas aria-label={label}></canvas>
+    <div class="toolbar">
+      <span class="status" role="status"></span>
+      <span class="tools">
+        <button type="button" data-action="pause">Pause</button>
+        <button type="button" data-action="reset">Reset code</button>
+      </span>
+    </div>
+  </div>
+</section>

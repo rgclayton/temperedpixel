@@ -1,0 +1,36 @@
+---
+import Base from './Base.astro';
+import { webglLessons, lessonHref } from '../learn/webgl/lessons';
+import '../styles/learn.css';
+
+interface Props {
+  num: string;
+  description: string;
+  /** Optional photo URL the lesson script reads from data-photo */
+  photo?: string;
+}
+
+const { num, description, photo } = Astro.props;
+const i = webglLessons.findIndex((l) => l.num === num);
+const lesson = webglLessons[i];
+const prev = webglLessons[i - 1];
+const next = webglLessons[i + 1];
+---
+
+<Base title={`${lesson.title} · Learn WebGL`} description={description} noindex>
+  <div class="learn" data-lesson={num} data-photo={photo}>
+    <p class="crumbs"><a href="/learn/webgl/">WebGL</a> <span aria-hidden="true">/</span> Lesson {num}</p>
+    <h1>{lesson.title}</h1>
+    <slot />
+    <nav class="lesson-nav" aria-label="Lessons">
+      {prev?.slug ? <a href={lessonHref(prev)}>← {prev.num} · {prev.title}</a> : <a href="/learn/webgl/">← All WebGL lessons</a>}
+      {next?.slug ? (
+        <a href={lessonHref(next)}>{next.num} · {next.title} →</a>
+      ) : next ? (
+        <span class="next-soon">Next: {next.num} · {next.title} (coming soon)</span>
+      ) : (
+        <a href="/learn/webgl/">All WebGL lessons</a>
+      )}
+    </nav>
+  </div>
+</Base>

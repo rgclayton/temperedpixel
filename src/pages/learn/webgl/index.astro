@@ -1,6 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
-import { webglLessons } from '../../../learn/webgl/lessons';
+import { webglLessons, lessonHref } from '../../../learn/webgl/lessons';
 import '../../../styles/learn.css';
 ---
 
@@ -16,7 +16,7 @@ import '../../../styles/learn.css';
       {webglLessons.map((l) => (
         <li>
           {l.slug ? (
-            <a href={`/learn/webgl/${l.slug}/`}><span class="num">{l.num}</span>{l.title} <small>{l.summary}</small></a>
+            <a href={lessonHref(l)}><span class="num">{l.num}</span>{l.title} <small>{l.summary}</small></a>
           ) : (
             <span class="soon"><span class="num">{l.num}</span>{l.title} <small>{l.summary} · coming soon</small></span>
           )}

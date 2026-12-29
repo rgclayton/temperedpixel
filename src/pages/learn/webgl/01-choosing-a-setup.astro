@@ -1,167 +1,149 @@
 ---
 import { getImage } from 'astro:assets';
-import Base from '../../../layouts/Base.astro';
+import Lesson from '../../../layouts/Lesson.astro';
 import photo from '../../../assets/photos/cwh-butler-days-2-bg.jpg';
-import '../../../styles/learn.css';
 
 // The demos stretch the photo to a 3:2 panel, so crop it to 3:2 here
 const img = await getImage({ src: photo, width: 1500, height: 1000, fit: 'cover', position: 'center', format: 'webp', quality: 80 });
 ---
 
-<Base title="Choosing a setup · Learn WebGL" description="One effect built four ways: CSS, canvas 2D, three.js and raw WebGL2, and when to choose each." noindex>
-  <div class="learn" data-lesson data-photo={img.src}>
-    <p class="crumbs"><a href="/learn/webgl/">WebGL</a> <span aria-hidden="true">/</span> Lesson 01</p>
-    <h1>Choosing a setup</h1>
+<Lesson num="01" description="One effect built four ways: CSS, canvas 2D, three.js and raw WebGL2, and when to choose each." photo={img.src}>
   <p class="lede">
-        Before writing any WebGL, decide whether you need it. Here is one effect built four ways:
-        a spotlight that shows the photo in colour around your pointer. Move over any panel;
-        all four follow.
-      </p>
+    Before writing any WebGL, decide whether you need it. Here is one effect built four ways:
+    a spotlight that shows the photo in colour around your pointer. Move over any panel;
+    all four follow.
+  </p>
 
-      <section class="demo-grid" aria-label="The same effect four ways">
-        <figure data-demo="css">
-          <div class="panel"></div>
-          <figcaption><strong>CSS</strong> <span data-lines="css"></span><br>A mask with a radial gradient over a grey copy.</figcaption>
-        </figure>
-        <figure data-demo="canvas">
-          <div class="panel"></div>
-          <figcaption><strong>Canvas 2D</strong> <span data-lines="canvas"></span><br>Redraws grey + a clipped colour copy every frame.</figcaption>
-        </figure>
-        <figure data-demo="three">
-          <div class="panel"></div>
-          <figcaption><strong>three.js</strong> <span data-lines="three"></span><br>The same shader as raw; three does the setup.</figcaption>
-        </figure>
-        <figure data-demo="raw">
-          <div class="panel"></div>
-          <figcaption><strong>Raw WebGL2</strong> <span data-lines="raw"></span><br>Our own small helper, no library.</figcaption>
-        </figure>
-      </section>
+  <section class="demo-grid" aria-label="The same effect four ways">
+    <figure data-demo="css">
+      <div class="panel"></div>
+      <figcaption><strong>CSS</strong> <span data-lines="css"></span><br>A mask with a radial gradient over a grey copy.</figcaption>
+    </figure>
+    <figure data-demo="canvas">
+      <div class="panel"></div>
+      <figcaption><strong>Canvas 2D</strong> <span data-lines="canvas"></span><br>Redraws grey + a clipped colour copy every frame.</figcaption>
+    </figure>
+    <figure data-demo="three">
+      <div class="panel"></div>
+      <figcaption><strong>three.js</strong> <span data-lines="three"></span><br>The same shader as raw; three does the setup.</figcaption>
+    </figure>
+    <figure data-demo="raw">
+      <div class="panel"></div>
+      <figcaption><strong>Raw WebGL2</strong> <span data-lines="raw"></span><br>Our own small helper, no library.</figcaption>
+    </figure>
+  </section>
 
-      <div class="controls" role="group" aria-label="Effect settings">
-        <label>Radius <input type="range" min="0.05" max="0.5" step="0.01" value="0.2" data-setting="radius"> <output></output></label>
-        <label>Softness <input type="range" min="0" max="0.3" step="0.01" value="0.08" data-setting="softness"> <output></output></label>
-        <label>Ripple <small>(shaders only)</small> <input type="range" min="0" max="12" step="0.5" value="0" data-setting="ripple"> <output></output></label>
-      </div>
-
-      <p class="callout">
-        <strong>Turn up the ripple.</strong> Only the two shader panels move. Rippling means every pixel reads
-        from a slightly different place in the photo. CSS and canvas 2D can paint, mask and filter,
-        but they can't move each pixel on its own. That's the line where you need a shader.
-      </p>
-
-      <h2>What each one is good at</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Setup</th><th>Strengths</th><th>Limits</th><th>JS for this demo (gzip)</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>CSS</td><td>Cheapest. The browser runs masks, filters and blends on the GPU for you. Works with no JS at all for static effects.</td><td>Only effects CSS has built in. No per-pixel distortion.</td><td>~0.3 KB</td></tr>
-            <tr><td>Canvas 2D</td><td>Easy drawing API for shapes, text and charts. Full control of each frame.</td><td>Mostly CPU work. Reading and writing pixels in JS (<code>getImageData</code>) is far too slow for full-screen effects.</td><td>~0.5 KB</td></tr>
-            <tr><td>three.js</td><td>Scenes, cameras, lights, 3D models, post-processing, huge community. Best when you need 3D.</td><td>A lot of code for one flat shader. You still write GLSL for custom effects.</td><td>~130 KB</td></tr>
-            <tr><td>Raw WebGL2</td><td>Smallest and fastest to load. You see and control everything, which makes it the best way to learn.</td><td>More setup code (compile, link, textures, resize, context loss). Written once, then reused.</td><td>~2 KB</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h3>Other options worth knowing</h3>
-      <ul>
-        <li><strong>OGL</strong>: a tiny three.js-like library. A good middle ground when raw gets tedious.</li>
-        <li><strong>TWGL</strong>: thin helpers over raw WebGL (like our <code>src/learn/lib/gl.ts</code>, but more complete).</li>
-        <li><strong>regl</strong>: a functional wrapper that removes WebGL's global state.</li>
-        <li><strong>PixiJS</strong>: fast 2D sprites and filters on WebGL. Great for 2D games and interactive graphics.</li>
-        <li><strong>WebGPU</strong>: the successor to WebGL with compute shaders. Newer and less widely supported; the shader ideas carry over.</li>
-      </ul>
-
-      <h2>Why TemperedPixel's hero uses raw WebGL2</h2>
-      <ul>
-        <li>The Forge effect is flat: full-screen shaders and a heat field. No camera, models or lights, so three.js would add weight with nothing to show for it.</li>
-        <li>The hero is the first thing on the page, so every KB counts.</li>
-        <li>It needs details libraries hide: pausing offscreen, context loss, the DPR cap, the reduced-motion fallback.</li>
-        <li>It's a learning project. Writing the setup yourself is how the rest of this track makes sense.</li>
-      </ul>
-
-      <h2>Quick guide</h2>
-      <dl class="guide">
-        <dt>Fades, blurs, masks, colour changes?</dt><dd>CSS.</dd>
-        <dt>Drawing shapes, charts, text?</dt><dd>Canvas 2D (or SVG).</dd>
-        <dt>Lots of 2D sprites moving at once?</dt><dd>PixiJS.</dd>
-        <dt>3D models, cameras, lights?</dt><dd>three.js.</dd>
-        <dt>One or two full-screen shader effects, small bundle?</dt><dd>Raw WebGL2 (or OGL/TWGL).</dd>
-      </dl>
-
-      <h2>Playground</h2>
-      <p>
-        This is the raw WebGL2 shader. Edit it; it recompiles as you type. Errors are underlined and
-        the last working version keeps running. Your edits are saved in this browser.
-      </p>
-      <section class="playground">
-        <div class="editor"></div>
-        <div class="preview">
-          <canvas aria-label="Shader preview"></canvas>
-          <div class="toolbar">
-            <span class="status" role="status"></span>
-            <button type="button" data-action="reset">Reset code</button>
-          </div>
-        </div>
-      </section>
-
-      <h2>Try this</h2>
-      <ol class="exercises">
-        <li>
-          <p><strong>Square spotlight.</strong> Make the reveal a square instead of a circle.</p>
-          <details><summary>Hint</summary><p><code>length()</code> gives a circle. The largest of the two axis distances gives a square.</p></details>
-          <details><summary>Solution</summary><pre><code>float dist = max(abs(toPixel.x), abs(toPixel.y));</code></pre></details>
-        </li>
-        <li>
-          <p><strong>Purple outside.</strong> Instead of grey, tint everything outside the spotlight TemperedPixel purple (<code>#a259ff</code>).</p>
-          <details><summary>Hint</summary><p>Colours in GLSL are 0–1, so divide each hex channel by 255. Multiply the grey value by that colour.</p></details>
-          <details><summary>Solution</summary><pre><code>vec3 purple = vec3(162.0, 89.0, 255.0) / 255.0;
-  vec3 gray = vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))) * purple;</code></pre></details>
-        </li>
-        <li>
-          <p><strong>Breathing spotlight.</strong> Make the radius pulse gently over time.</p>
-          <details><summary>Hint</summary><p><code>sin(uTime)</code> swings between −1 and 1.</p></details>
-          <details><summary>Solution</summary><pre><code>float r = uRadius * (1.0 + 0.1 * sin(uTime * 3.0));
-  float reveal = 1.0 - smoothstep(r - uSoftness, r, dist);</code></pre></details>
-        </li>
-        <li>
-          <p><strong>Break it on purpose.</strong> Delete a semicolon, then use an undeclared name. Read the error messages: learning their wording now saves time later.</p>
-        </li>
-        <li>
-          <p><strong>Measure it.</strong> Open DevTools → Network, filter by JS and reload. Compare the size of the three.js chunk with the rest of the page.</p>
-        </li>
-        <li>
-          <p><strong>Think about it.</strong> How could you get the ripple in the CSS version?</p>
-          <details><summary>Answer</summary><p>An SVG <code>feDisplacementMap</code> filter can shift pixels using another image as a map. It's possible, but harder to animate, slower in some browsers and much harder to control. Once you need this, a shader is usually simpler.</p></details>
-        </li>
-      </ol>
-
-      <h2>Takeaways</h2>
-      <ul>
-        <li>Use the simplest tool that can do the effect. Reach for a shader when each pixel needs its own logic.</li>
-        <li>three.js and raw WebGL2 run the <em>same</em> GLSL. A library changes the setup, not the shader.</li>
-        <li>Raw WebGL2 costs setup code once; after that it's small and fully under your control.</li>
-      </ul>
-
-    <nav class="lesson-nav" aria-label="Lessons">
-      <a href="/learn/webgl/">← All WebGL lessons</a>
-      <span class="next-soon">Next: 02 · The pipeline (coming soon)</span>
-    </nav>
+  <div class="controls" role="group" aria-label="Effect settings">
+    <label>Radius <input type="range" min="0.05" max="0.5" step="0.01" value="0.2" data-setting="radius"> <output></output></label>
+    <label>Softness <input type="range" min="0" max="0.3" step="0.01" value="0.08" data-setting="softness"> <output></output></label>
+    <label>Ripple <small>(shaders only)</small> <input type="range" min="0" max="12" step="0.5" value="0" data-setting="ripple"> <output></output></label>
   </div>
-</Base>
+
+  <p class="callout">
+    <strong>Turn up the ripple.</strong> Only the two shader panels move. Rippling means every pixel reads
+    from a slightly different place in the photo. CSS and canvas 2D can paint, mask and filter,
+    but they can't move each pixel on its own. That's the line where you need a shader.
+  </p>
+
+  <h2>What each one is good at</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Setup</th><th>Strengths</th><th>Limits</th><th>JS for this demo (gzip)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>CSS</td><td>Cheapest. The browser runs masks, filters and blends on the GPU for you. Works with no JS at all for static effects.</td><td>Only effects CSS has built in. No per-pixel distortion.</td><td>~0.3 KB</td></tr>
+        <tr><td>Canvas 2D</td><td>Easy drawing API for shapes, text and charts. Full control of each frame.</td><td>Mostly CPU work. Reading and writing pixels in JS (<code>getImageData</code>) is far too slow for full-screen effects.</td><td>~0.5 KB</td></tr>
+        <tr><td>three.js</td><td>Scenes, cameras, lights, 3D models, post-processing, huge community. Best when you need 3D.</td><td>A lot of code for one flat shader. You still write GLSL for custom effects.</td><td>~130 KB</td></tr>
+        <tr><td>Raw WebGL2</td><td>Smallest and fastest to load. You see and control everything, which makes it the best way to learn.</td><td>More setup code (compile, link, textures, resize, context loss). Written once, then reused.</td><td>~2 KB</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Other options worth knowing</h3>
+  <ul>
+    <li><strong>OGL</strong>: a tiny three.js-like library. A good middle ground when raw gets tedious.</li>
+    <li><strong>TWGL</strong>: thin helpers over raw WebGL (like our <code>src/learn/lib/gl.ts</code>, but more complete).</li>
+    <li><strong>regl</strong>: a functional wrapper that removes WebGL's global state.</li>
+    <li><strong>PixiJS</strong>: fast 2D sprites and filters on WebGL. Great for 2D games and interactive graphics.</li>
+    <li><strong>WebGPU</strong>: the successor to WebGL with compute shaders. Newer and less widely supported; the shader ideas carry over.</li>
+  </ul>
+
+  <h2>Why TemperedPixel's hero uses raw WebGL2</h2>
+  <ul>
+    <li>The Forge effect is flat: full-screen shaders and a heat field. No camera, models or lights, so three.js would add weight with nothing to show for it.</li>
+    <li>The hero is the first thing on the page, so every KB counts.</li>
+    <li>It needs details libraries hide: pausing offscreen, context loss, the DPR cap, the reduced-motion fallback.</li>
+    <li>It's a learning project. Writing the setup yourself is how the rest of this track makes sense.</li>
+  </ul>
+
+  <h2>Quick guide</h2>
+  <dl class="guide">
+    <dt>Fades, blurs, masks, colour changes?</dt><dd>CSS.</dd>
+    <dt>Drawing shapes, charts, text?</dt><dd>Canvas 2D (or SVG).</dd>
+    <dt>Lots of 2D sprites moving at once?</dt><dd>PixiJS.</dd>
+    <dt>3D models, cameras, lights?</dt><dd>three.js.</dd>
+    <dt>One or two full-screen shader effects, small bundle?</dt><dd>Raw WebGL2 (or OGL/TWGL).</dd>
+  </dl>
+
+  <h2>Playground</h2>
+  <p>
+    This is the raw WebGL2 shader. Edit it; it recompiles as you type. Errors are underlined and
+    the last working version keeps running. Your edits are saved in this browser.
+  </p>
+  <section class="playground">
+    <div class="editor"></div>
+    <div class="preview">
+      <canvas aria-label="Shader preview"></canvas>
+      <div class="toolbar">
+        <span class="status" role="status"></span>
+        <button type="button" data-action="reset">Reset code</button>
+      </div>
+    </div>
+  </section>
+
+  <h2>Try this</h2>
+  <ol class="exercises">
+    <li>
+      <p><strong>Square spotlight.</strong> Make the reveal a square instead of a circle.</p>
+      <details><summary>Hint</summary><p><code>length()</code> gives a circle. The largest of the two axis distances gives a square.</p></details>
+      <details><summary>Solution</summary><pre><code>float dist = max(abs(toPixel.x), abs(toPixel.y));</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Purple outside.</strong> Instead of grey, tint everything outside the spotlight TemperedPixel purple (<code>#a259ff</code>).</p>
+      <details><summary>Hint</summary><p>Colours in GLSL are 0–1, so divide each hex channel by 255. Multiply the grey value by that colour.</p></details>
+      <details><summary>Solution</summary><pre><code>vec3 purple = vec3(162.0, 89.0, 255.0) / 255.0;
+  vec3 gray = vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))) * purple;</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Breathing spotlight.</strong> Make the radius pulse gently over time.</p>
+      <details><summary>Hint</summary><p><code>sin(uTime)</code> swings between −1 and 1.</p></details>
+      <details><summary>Solution</summary><pre><code>float r = uRadius * (1.0 + 0.1 * sin(uTime * 3.0));
+  float reveal = 1.0 - smoothstep(r - uSoftness, r, dist);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Break it on purpose.</strong> Delete a semicolon, then use an undeclared name. Read the error messages: learning their wording now saves time later.</p>
+    </li>
+    <li>
+      <p><strong>Measure it.</strong> Open DevTools → Network, filter by JS and reload. Compare the size of the three.js chunk with the rest of the page.</p>
+    </li>
+    <li>
+      <p><strong>Think about it.</strong> How could you get the ripple in the CSS version?</p>
+      <details><summary>Answer</summary><p>An SVG <code>feDisplacementMap</code> filter can shift pixels using another image as a map. It's possible, but harder to animate, slower in some browsers and much harder to control. Once you need this, a shader is usually simpler.</p></details>
+    </li>
+  </ol>
+
+  <h2>Takeaways</h2>
+  <ul>
+    <li>Use the simplest tool that can do the effect. Reach for a shader when each pixel needs its own logic.</li>
+    <li>three.js and raw WebGL2 run the <em>same</em> GLSL. A library changes the setup, not the shader.</li>
+    <li>Raw WebGL2 costs setup code once; after that it's small and fully under your control.</li>
+  </ul>
+</Lesson>
 
 <script>
-  import { onPageReady } from '../../../utils/page-ready';
+  import { runLesson } from '../../../learn/lib/lesson-page';
   import { mountLesson } from '../../../learn/webgl/01-choosing-a-setup/main';
 
-  let cleanup: (() => void) | null = null;
-  const teardown = () => { cleanup?.(); cleanup = null; };
-  document.addEventListener('astro:before-swap', teardown);
-
-  onPageReady(() => {
-    teardown();
-    const root = document.querySelector<HTMLElement>('[data-lesson]');
-    if (root?.dataset.photo) cleanup = mountLesson(root, root.dataset.photo);
-  });
+  runLesson('01', (root) => mountLesson(root, root.dataset.photo!));
 </script>
