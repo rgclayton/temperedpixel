@@ -1,0 +1,35 @@
+---
+import { getImage } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import PhotoGallery from '../../components/gallery/PhotoGallery.astro';
+import { galleryPhotos } from '../../data/photos';
+
+const og = await getImage({ src: galleryPhotos[0].image, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
+---
+
+<Base title="Photography" description={`Photography by Ryan Clayton: ${galleryPhotos.length} photos in an interactive WebGL gallery.`} image={og.src}>
+  <div class="photo-page">
+    <header class="intro">
+      <p class="eyebrow"><a href="/studio/">Studio</a></p>
+      <h1 class="heading">Photography</h1>
+    </header>
+    <PhotoGallery />
+  </div>
+</Base>
+
+<style>
+  .photo-page { padding: 120px var(--page-inline) 120px; }
+  .intro { max-width: 640px; margin-bottom: 24px; }
+  .eyebrow {
+    font-family: var(--font-mono); font-weight: 500;
+    font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  .eyebrow a { color: var(--accent-text); text-decoration: none; }
+  .eyebrow a:hover { text-decoration: underline; }
+  .heading { font-size: clamp(36px, 5vw, 56px); letter-spacing: -0.03em; }
+
+  @media (max-width: 640px) {
+    .photo-page { padding-block: 100px 80px; }
+  }
+</style>

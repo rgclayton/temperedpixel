@@ -1,6 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
 import { getCollection } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { galleryPhotos, featuredCount } from '../data/photos';
+import { photoId } from '../utils/gallery/images';
 
 const allExperiments = await getCollection('experiments');
 
@@ -15,8 +18,13 @@ const talks = allExperiments
 // "2026-11-28" → "Nov 2026"
 const formatDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-// Photography waits for the WebGL gallery (see /studio/gallery-lab).
-const showPhotography = false;
+const showPhotography = true;
+// The first few featured photos, each a direct link into the gallery
+const teaser = await Promise.all(galleryPhotos.slice(0, 6).map(async ({ image, alt }) => ({
+  id: photoId(image.src),
+  alt,
+  src: (await getImage({ src: image, width: 480, height: 480, fit: 'cover', format: 'webp', quality: 80 })).src,
+})));
 ---
 
 <Base title="Studio" description={showPhotography ? 'Photography, experiments, and talks.' : 'Experiments, talks, and demos.'}>
@@ -25,7 +33,12 @@ const showPhotography = false;
     {showPhotography && (
     <section class="section" aria-label="Photography">
       <h1 class="section-heading">Photography</h1>
-      <p class="empty-state">Photos coming soon.</p>
+      <ul class="photo-teaser" role="list">
+        {teaser.map((t) => (
+          <li><a href={`/studio/photography/#${t.id}`}><img src={t.src} alt={t.alt} width="240" height="240" loading="lazy" decoding="async" /></a></li>
+        ))}
+      </ul>
+      <p class="photo-more"><a href="/studio/photography/">View all photography →</a> <span>{featuredCount} featured · {galleryPhotos.length} photos</span></p>
     </section>
     )}
 
@@ -98,6 +111,33 @@ const showPhotography = false;
     margin-bottom: 32px;
   }
 
+  .photo-teaser {
+    list-style: none;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px;
+  }
+  .photo-teaser a { display: block; border-radius: 6px; overflow: hidden; background: var(--bg-card); }
+  .photo-teaser img {
+    display: block; width: 100%; height: auto; aspect-ratio: 1;
+    object-fit: cover;
+    transition: scale 0.5s var(--ease-smooth), filter 0.3s;
+  }
+  .photo-teaser a:hover img { scale: 1.04; filter: brightness(1.1); }
+  .photo-more {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;
+    margin-top: 24px;
+  }
+  .photo-more a {
+    font-family: var(--font-display);
+    font-size: clamp(20px, 2.2vw, 26px); font-weight: 800; letter-spacing: -0.02em;
+    color: var(--text); text-decoration: none;
+    transition: color 0.2s;
+  }
+  .photo-more a:hover { color: var(--accent-text); }
+  .photo-more span {
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
   .empty-state {
     font-family: var(--font-mono); font-weight: 400;
     font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase;
@@ -156,5 +196,6 @@ const showPhotography = false;
   @media (max-width: 640px) {
     .studio { padding-block: 100px 60px; }
     .item { flex-direction: column; gap: 8px; }
+    .photo-teaser { grid-template-columns: repeat(3, 1fr); gap: 8px; }
   }
 </style>
