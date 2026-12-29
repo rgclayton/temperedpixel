@@ -1,0 +1,171 @@
+---
+import Lesson from '../../../layouts/Lesson.astro';
+import Playground from '../../../components/learn/Playground.astro';
+---
+
+<Lesson num="03" description="uv, pixel and centred coordinates, aspect ratio, and how uniforms send time and the pointer from JavaScript to a shader.">
+  <p class="lede">
+    A fragment shader knows one thing: which pixel it’s colouring. Coordinates turn that into a
+    position you can do maths with. Uniforms are how JavaScript sends everything else: time, the
+    pointer, the canvas size.
+  </p>
+
+  <h2>Three ways to say where you are</h2>
+  <p>
+    The canvas is twice as wide as it is tall. Each view draws a circle of “radius 0.25” and a grid
+    in that space. The straw lines are the axes, where x or y is 0. Move over it and compare the
+    numbers.
+  </p>
+  <section class="demo" data-demo="spaces" aria-label="Coordinate spaces">
+    <div class="segmented" role="group" aria-label="Coordinate space">
+      <button type="button" data-space="0" aria-pressed="true">vUv</button>
+      <button type="button" data-space="1" aria-pressed="false">Pixels (gl_FragCoord)</button>
+      <button type="button" data-space="2" aria-pressed="false">Centred, aspect-corrected</button>
+    </div>
+    <canvas class="wide" aria-label="Grid and circle drawn in the selected coordinate space"></canvas>
+    <table class="readout">
+      <thead><tr><th>Space</th><th>Pointer</th></tr></thead>
+      <tbody>
+        <tr data-row="0"><td>vUv</td><td></td></tr>
+        <tr data-row="1"><td>gl_FragCoord.xy</td><td></td></tr>
+        <tr data-row="2"><td>Centred</td><td></td></tr>
+      </tbody>
+    </table>
+    <p class="log"></p>
+  </section>
+
+  <dl class="guide">
+    <dt><code>vUv</code></dt>
+    <dd>0 to 1 across the canvas, whatever its size. Easy, but a 2:1 canvas squashes circles into ovals.</dd>
+    <dt><code>gl_FragCoord.xy</code></dt>
+    <dd>Device pixels from the bottom-left. Round circles, but sizes change with the canvas and the screen’s DPR.</dd>
+    <dt>Centred</dt>
+    <dd><code>(gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y</code>. Origin in the middle, y from −0.5 to 0.5, round circles, the same look at any size. Most effects start here.</dd>
+  </dl>
+
+  <p class="callout">
+    <strong>Why divide by the height?</strong> Dividing both axes by the same number keeps circles
+    round. Using the height means the vertical range is always −0.5 to 0.5, so a wider canvas just
+    shows more on the sides. Dividing by the width would do the opposite.
+  </p>
+
+  <h2>Uniforms: JavaScript talks to the shader</h2>
+  <p>
+    A uniform is a value JavaScript sets before a draw. It’s the same, “uniform”, for every pixel in
+    that draw. Here, three uniforms change every frame:
+  </p>
+  <section class="demo split" data-demo="live" aria-label="Live uniforms">
+    <div>
+      <canvas class="photo" aria-label="A glow that follows the pointer and pulses over time"></canvas>
+      <p class="log"></p>
+    </div>
+    <div>
+      <table class="readout">
+        <thead><tr><th>Uniform</th><th>Value now</th></tr></thead>
+        <tbody>
+          <tr><td>uTime</td><td data-uniform="uTime"></td></tr>
+          <tr><td>uMouse</td><td data-uniform="uMouse"></td></tr>
+          <tr><td>uResolution</td><td data-uniform="uResolution"></td></tr>
+        </tbody>
+      </table>
+      <p class="controls-row"><button type="button" data-action="pause">Pause time</button></p>
+      <pre><code>{`// GLSL: declare it above main()
+uniform float uTime;
+
+// JavaScript: look it up once, set it every frame
+const loc = gl.getUniformLocation(program, 'uTime');
+gl.useProgram(program);
+gl.uniform1f(loc, seconds);
+gl.drawArrays(gl.TRIANGLES, 0, 3);`}</code></pre>
+      <p>
+        The helper does this for you: <code>stage.draw({'{'} uTime: t {'}'})</code> picks the right
+        <code>uniform*</code> call from the uniform’s type.
+      </p>
+    </div>
+  </section>
+
+  <h3>Three kinds of shader variable</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Set by</th><th>Changes</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>uniform</code></td><td>JavaScript</td><td>Between draws</td><td><code>uTime</code></td></tr>
+        <tr><td><code>in</code> (fragment)</td><td>Vertex shader, blended</td><td>Every pixel</td><td><code>vUv</code></td></tr>
+        <tr><td><code>out</code> (fragment)</td><td>Your shader</td><td>Every pixel</td><td><code>outColor</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Getting the pointer right</h3>
+  <ul>
+    <li><strong>Flip y.</strong> The DOM measures y down from the top; GL measures up from the bottom. Send <code>(1 - y) * height</code>.</li>
+    <li><strong>Use device pixels.</strong> <code>gl_FragCoord</code> is in device pixels, so scale CSS pixels by the canvas’s DPR. A pointer in CSS pixels on a 2× screen lands at half the distance.</li>
+    <li><strong>Unused uniforms disappear.</strong> The compiler removes uniforms your code doesn’t use, so their location is <code>null</code>. The helper skips them quietly.</li>
+  </ul>
+
+  <h2>Playground</h2>
+  <p>
+    A circle that follows your pointer and breathes over time. It gets <code>uResolution</code>,
+    <code>uMouse</code> and <code>uTime</code> every frame. <strong>Pause</strong> stops time without
+    stopping the pointer.
+  </p>
+  <Playground label="Preview: a circle following the pointer" />
+
+  <h2>Try this</h2>
+  <ol class="exercises">
+    <li>
+      <p><strong>Squash it.</strong> Draw the circle in <code>vUv</code> space instead and watch it stretch.</p>
+      <details><summary>Hint</summary><p>Add <code>in vec2 vUv;</code>, use <code>p = vUv</code>, and turn the mouse into uv too: <code>uMouse / uResolution</code>.</p></details>
+      <details><summary>Solution</summary><pre><code>in vec2 vUv;
+// ...
+vec2 p = vUv;
+vec2 m = uMouse / uResolution;</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Make a ring.</strong> Only colour pixels near the edge of the circle.</p>
+      <details><summary>Hint</summary><p><code>abs(d - radius)</code> is the distance to the circle’s edge.</p></details>
+      <details><summary>Solution</summary><pre><code>float inside = 1.0 - smoothstep(0.005, 0.015, abs(d - radius));</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Mirror.</strong> Add a second circle on the opposite side of the centre.</p>
+      <details><summary>Hint</summary><p>In centred space the mirror of <code>m</code> is <code>-m</code>. Take the smaller of the two distances.</p></details>
+      <details><summary>Solution</summary><pre><code>float d = min(length(p - m), length(p + m));</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Colour by angle.</strong> Make the circle a colour wheel around its centre.</p>
+      <details><summary>Hint</summary><p><code>atan(y, x)</code> gives the angle in radians. A cosine palette turns one number into a colour.</p></details>
+      <details><summary>Solution</summary><pre><code>vec2 q = p - m;
+float angle = atan(q.y, q.x);
+vec3 wheel = 0.5 + 0.5 * cos(angle + vec3(0.0, 2.1, 4.2));
+outColor = vec4(mix(bg, wheel, inside), 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Crosshair.</strong> Draw thin lines through the pointer, across the whole canvas.</p>
+      <details><summary>Solution</summary><pre><code>float lines = 1.0 - smoothstep(0.0, 0.004, min(abs(p.x - m.x), abs(p.y - m.y)));
+outColor = vec4(mix(bg, purple, max(inside, lines)), 1.0);</code></pre></details>
+    </li>
+    <li>
+      <p><strong>Think about it.</strong> Without the y flip, what would you see when you move the pointer up?</p>
+      <details><summary>Answer</summary><p>The circle would move down. x would still match, so it looks like a mirror across the middle line. It’s the most common first bug with pointer input.</p></details>
+    </li>
+  </ol>
+
+  <h2>Takeaways</h2>
+  <ul>
+    <li>Centre and divide by the height: <code>(gl_FragCoord.xy - 0.5 * uResolution) / uResolution.y</code>. Then circles stay round at any size.</li>
+    <li>Uniforms are the only way in from JavaScript. They’re the same for every pixel in a draw.</li>
+    <li>Flip y and use device pixels when you send the pointer.</li>
+  </ul>
+
+  <h3>Go further</h3>
+  <ul>
+    <li><a href="https://thebookofshaders.com/03/">The Book of Shaders: Uniforms</a> and <a href="https://thebookofshaders.com/02/">Hello World</a>.</li>
+  </ul>
+</Lesson>
+
+<script>
+  import { runLesson } from '../../../learn/lib/lesson-page';
+  import { mountLesson } from '../../../learn/webgl/03-coordinates-and-uniforms/main';
+
+  runLesson('03', mountLesson);
+</script>
