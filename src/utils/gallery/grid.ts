@@ -111,7 +111,8 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
         : { x: 0, y: 0 };
       t.lx = ease(t.lx, look.x, 8);
       t.ly = ease(t.ly, look.y, 8);
-      if (i === active) return;
+      // The viewer draws the active tile, so hide its plain image too
+      if (i === active) b.classList.add('is-drawn');
 
       const rect: Rect = { x: br.left - c.left, y: br.top - c.top, w: br.width, h: br.height };
       if (rect.y > c.height + innerHeight || rect.y + rect.h < -innerHeight) return;
@@ -121,8 +122,18 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
         core.texture(t.url).catch(() => b.classList.add('is-plain'));
         return;
       }
+      if (i === active) {
+        // When the viewer hands it back, show it as-is rather than replaying the first-load reveal
+        t.revealAt ||= -REVEAL_MS;
+        return;
+      }
       if (rect.y > c.height || rect.y + rect.h < 0) return;
-      if (!t.revealAt) t.revealAt = now + Math.min(i % 4, 3) * 90;
+      if (!t.revealAt) {
+        // A plain image already on screen is swapped for WebGL without the reveal, so it doesn't blink
+        const img = b.querySelector('img');
+        t.revealAt = img?.complete && img.naturalWidth ? -REVEAL_MS : now + Math.min(i % 4, 3) * 90;
+        b.classList.add('is-drawn');
+      }
       const reveal = easeOut((now - t.revealAt) / REVEAL_MS);
       if (reveal < 1) busy = true;
       r.photo(tex, {
@@ -177,7 +188,7 @@ export function createGrid(root: HTMLElement, items: GalleryItem[], viewer: View
       root.removeEventListener('focusin', onFocus);
       root.removeEventListener('focusout', onBlur);
       root.classList.remove('is-gl');
-      buttons.forEach((b) => b.classList.remove('is-active', 'is-plain'));
+      buttons.forEach((b) => b.classList.remove('is-active', 'is-plain', 'is-drawn'));
       core.destroy();
     },
   };

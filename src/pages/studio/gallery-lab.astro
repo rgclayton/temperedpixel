@@ -408,9 +408,9 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
     function openLinked(i: number) {
       if (currentId !== 'a') { viewer!.open(i, { fromLink: true }); return; }
       if (i < featured) {
-        // Bring its tile into view first, so the viewer grows out of it
+        // Bring its tile into view first, so the viewer grows out of it; leave it if it's already in view
         const r = gridTile(i)!.getBoundingClientRect();
-        scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
+        if (r.top < 0 || r.bottom > innerHeight) scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' });
       } else if (gl) {
         openExplore(i, exploreBtns[0]);
       } else {
@@ -490,7 +490,8 @@ const tileVars = layouts[0].map((_, i) => Object.fromEntries(layouts.flatMap((l,
   }
   .ga:not(.is-gl) .ga-btn:hover img { filter: brightness(1.1); }
   .ga.is-gl .ga-btn { background: transparent; }
-  .ga.is-gl .ga-btn img { opacity: 0; }
+  /* Plain images stay up until WebGL has drawn their tile (grid.ts adds is-drawn) */
+  .ga.is-gl .ga-btn.is-drawn img { opacity: 0; transition: none; }
   .ga.is-gl .ga-btn.is-plain img { opacity: 1; }
 
   /* Bleeds past the grid so lifted, tilted edge tiles aren't clipped; matches BLEED in grid.ts */
