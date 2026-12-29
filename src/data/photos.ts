@@ -82,7 +82,7 @@ import gumWallTexture from '../assets/photos/gum-wall-texture.jpg';
 import illuminatedLatticeArch from '../assets/photos/illuminated-lattice-arch.jpg';
 import moonlitCampfire from '../assets/photos/moonlit-campfire.jpg';
 import gardenFirelight from '../assets/photos/garden-firelight.jpg';
-import blurredDogsNight from '../assets/photos/blurred-dogs-night.jpg';
+import idles1 from '../assets/photos/idles-1.jpg';
 import blueLitUrbanPassage from '../assets/photos/blue-lit-urban-passage.jpg';
 import glowingRabbitInstallation from '../assets/photos/glowing-rabbit-installation.jpg';
 import neonOrbInstallation from '../assets/photos/neon-orb-installation.jpg';
@@ -202,7 +202,7 @@ export const photos: Photo[] = [
   { image: illuminatedLatticeArch, alt: 'Sculptural lattice arch glows warmly against the night sky', use: ['gallery'], year: '2025' },
   { image: moonlitCampfire, alt: 'Campfire warms a seated figure beneath trees and a bright moon', use: ['gallery'], year: '2025' },
   { image: gardenFirelight, alt: 'Small garden campfire glows among twisting trees in deep darkness', use: ['gallery'], year: '2025' },
-  { image: blurredDogsNight, alt: 'Two dogs blur together on a stone ledge under colored lights', use: ['gallery'], year: '2025' },
+  { image: idles1, alt: 'IDLES perform on stage beneath pink and red lights with the band name glowing behind them', use: ['gallery'], year: '2022' },
   { image: blueLitUrbanPassage, alt: 'Blue lights trace a covered urban walkway at night', use: ['gallery'], featured: 33, year: '2025' },
   { image: glowingRabbitInstallation, alt: 'Silhouette stands before a giant glowing white rabbit', use: ['gallery'], featured: 19, year: '2025' },
   { image: neonOrbInstallation, alt: 'Vivid blue and magenta circular light glows in darkness', use: ['gallery'], featured: 6, year: '2025' },
