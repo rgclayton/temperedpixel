@@ -69,7 +69,7 @@ import woodlandStoneCircle from '../assets/photos/woodland-stone-circle.jpg';
 import crescentCityDusk from '../assets/photos/crescent-city-dusk.jpg';
 import playfulDogsTangle from '../assets/photos/playful-dogs-tangle.jpg';
 import pastelCloudSunset from '../assets/photos/pastel-cloud-sunset.jpg';
-import blackEyedSusan from '../assets/photos/black-eyed-susan.jpg';
+import benchTree from '../assets/photos/bench-tree.jpg';
 import gardenStairwaySunset from '../assets/photos/garden-stairway-sunset.jpg';
 import frozenWaterfallHiker from '../assets/photos/frozen-waterfall-hiker.jpg';
 import frostedValleyDawn from '../assets/photos/frosted-valley-dawn.jpg';
@@ -189,7 +189,7 @@ export const photos: Photo[] = [
   { image: crescentCityDusk, alt: 'Crescent moon hangs above glowing city lights at dusk', use: ['gallery'], year: '2023' },
   { image: playfulDogsTangle, alt: 'Two fluffy dogs tumble together playfully in warm sunlight', use: ['gallery'], year: '2024' },
   { image: pastelCloudSunset, alt: 'Pink and lavender clouds glow over a darkening landscape', use: ['gallery'], year: '2024' },
-  { image: blackEyedSusan, alt: 'Golden flower glows against a deep black background', use: ['gallery'], featured: 15, year: '2024' },
+  { image: benchTree, alt: 'Turquoise bench with green cushions sits before a pine tree and rocky hillside', use: ['gallery'], featured: 15, year: '2022' },
   { image: gardenStairwaySunset, alt: 'Stone steps descend through a garden beneath peach sunset clouds', use: ['gallery'], year: '2024' },
   { image: frozenWaterfallHiker, alt: 'Hiker pauses beside a frozen waterfall in a snowy forest', use: ['gallery'], year: '2024' },
   { image: frostedValleyDawn, alt: 'Blue twilight settles over a quiet frost-covered valley', use: ['gallery'], year: '2025' },
