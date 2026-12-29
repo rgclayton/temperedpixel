@@ -10,6 +10,9 @@ export default defineConfig({
   // Sharp plus rights metadata on photos (see src/utils/image-service.ts)
   image: { service: { entrypoint: './src/utils/image-service.ts' } },
 
+  // Inline the small site CSS so first paint doesn't wait on stylesheet requests
+  build: { inlineStylesheets: 'always' },
+
   // Fetch a page's HTML on hover/focus so navigation starts instantly
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 

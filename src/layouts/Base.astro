@@ -56,7 +56,13 @@ const ogImageURL = new URL(ogImage, Astro.site);
     <meta property="og:image" content={ogImageURL} />
     <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
-    <link rel="prefetch" href={loraUrl} as="font" type="font/woff2" crossorigin />
+    <!-- Warm the prose font for project pages once this page has loaded, so it doesn't compete with it -->
+    <script is:inline define:vars={{ loraUrl }}>
+      addEventListener('load', () => {
+        const l = Object.assign(document.createElement('link'), { rel: 'prefetch', href: loraUrl, as: 'font', type: 'font/woff2', crossOrigin: '' });
+        document.head.append(l);
+      }, { once: true });
+    </script>
     <!-- Runs before the router's own listener, so the photo viewer can claim Back/Forward
          steps between its direct links instead of the router re-rendering the page -->
     <script is:inline>
