@@ -33,7 +33,7 @@ interface Options {
 
 export function createCore(canvas: HTMLCanvasElement, opts: Options = {}): Core | null {
   const ctx = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'default' });
-  if (!ctx) return null;
+  if (!ctx || ctx.isContextLost()) return null;
   const gl: WebGL2RenderingContext = ctx;
   const maxDpr = opts.maxDpr ?? 2;
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -178,6 +178,8 @@ export function createCore(canvas: HTMLCanvasElement, opts: Options = {}): Core 
       canvas.removeEventListener('webglcontextlost', onLost);
       // Free GPU memory now rather than at garbage collection; browsers cap live contexts
       gl.getExtension('WEBGL_lose_context')?.loseContext();
+      // A lost context sticks to its canvas, so leave a fresh one for the next createCore
+      canvas.replaceWith(canvas.cloneNode());
     },
   };
 }
