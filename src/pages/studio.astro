@@ -20,11 +20,14 @@ const formatDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const showPhotography = true;
 // The first few featured photos, each a direct link into the gallery
-const teaser = await Promise.all(galleryPhotos.slice(0, 6).map(async ({ image, alt }) => ({
-  id: photoId(image.src),
-  alt,
-  src: (await getImage({ src: image, width: 480, height: 480, fit: 'cover', format: 'webp', quality: 80 })).src,
-})));
+const square = async (image: (typeof galleryPhotos)[number]['image'], size: number) =>
+  (await getImage({ src: image, width: size, height: size, fit: 'cover', format: 'webp', quality: 80 })).src;
+const teaser = await Promise.all(galleryPhotos.slice(0, 6).map(async ({ image, alt }) => {
+  const [small, large] = await Promise.all([square(image, 240), square(image, 480)]);
+  return { id: photoId(image.src), alt, src: large, srcset: `${small} 240w, ${large} 480w` };
+}));
+// Matches the teaser grid below: 3 columns up to 640px, then 6 columns capped at about 203px
+const teaserSizes = '(max-width: 640px) 31vw, (max-width: 1440px) 14vw, 203px';
 ---
 
 <Base title="Studio" description={showPhotography ? 'Photography, experiments, and talks.' : 'Experiments, talks, and demos.'}>
@@ -35,7 +38,7 @@ const teaser = await Promise.all(galleryPhotos.slice(0, 6).map(async ({ image, a
       <h1 class="section-heading">Photography</h1>
       <ul class="photo-teaser" role="list">
         {teaser.map((t) => (
-          <li><a href={`/studio/photography/#${t.id}`}><img src={t.src} alt={t.alt} width="240" height="240" loading="lazy" decoding="async" /></a></li>
+          <li><a href={`/studio/photography/#${t.id}`}><img src={t.src} srcset={t.srcset} sizes={teaserSizes} alt={t.alt} width="240" height="240" loading="lazy" decoding="async" /></a></li>
         ))}
       </ul>
       <p class="photo-more"><a href="/studio/photography/">View all photography →</a> <span>{featuredCount} featured · {galleryPhotos.length} photos</span></p>
