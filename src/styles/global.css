@@ -3,6 +3,32 @@
    All colours, fonts, and borders must reference these vars.
    ============================================================ */
 
+/* System serifs scaled to Lora's width, so text doesn't reflow when Lora swaps in */
+@font-face {
+  font-family: 'Lora Fallback Georgia';
+  src: local('Georgia');
+  size-adjust: 106%;
+}
+
+@font-face {
+  font-family: 'Lora Fallback Times';
+  src: local('Times New Roman');
+  size-adjust: 116%;
+}
+
+/* Same idea for JetBrains Mono, so wrapped tags don't jump a line when it loads */
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src: local('Menlo Regular'), local('Menlo-Regular'), local('DejaVu Sans Mono');
+  size-adjust: 99.66%;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono Fallback Consolas';
+  src: local('Consolas');
+  size-adjust: 109.13%;
+}
+
 :root {
   /* Backgrounds */
   --bg:                  #111114;
@@ -52,8 +78,8 @@
   /* Fonts */
   --font-display:  'DM Sans Variable', 'DM Sans', sans-serif;
   --font-body:     'Space Grotesk Variable', 'Space Grotesk', sans-serif;
-  --font-longform: 'Lora Variable', 'Lora', serif;
-  --font-mono:     'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  --font-longform: 'Lora Variable', 'Lora', 'Lora Fallback Georgia', 'Lora Fallback Times', serif;
+  --font-mono:     'JetBrains Mono Variable', 'JetBrains Mono', 'JetBrains Mono Fallback', 'JetBrains Mono Fallback Consolas', 'Courier New', monospace;
 }
 
 /* Light mode — hero section always stays dark (see Hero.astro) */

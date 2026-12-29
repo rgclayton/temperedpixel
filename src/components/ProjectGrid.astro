@@ -1,12 +1,15 @@
 ---
 import { getCollection } from 'astro:content';
 import ProjectCard from './ProjectCard.astro';
+import { coverUrl } from '../utils/cover';
 
 const allProjects = await getCollection('projects');
 const sorted = allProjects.sort((a, b) => a.data.order - b.data.order);
 
 // Placeholders stay reachable by URL but don't get a grid slot.
-const projects = sorted.filter(p => !p.data.placeholder);
+const projects = await Promise.all(
+  sorted.filter(p => !p.data.placeholder).map(async p => ({ ...p, cover: await coverUrl(p.data.image) })),
+);
 ---
 
 <section id="work" class="grid-section" aria-label="Selected work">
@@ -24,7 +27,7 @@ const projects = sorted.filter(p => !p.data.placeholder);
         placeholder={project.data.placeholder}
         featured={project.data.featured}
         size={project.data.size}
-        image={project.data.image}
+        image={project.cover}
         tabletSize={project.data.tabletSize}
         desktopOrder={project.data.desktopOrder}
         tabletOrder={project.data.tabletOrder}

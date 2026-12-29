@@ -9,7 +9,7 @@ role: Senior Front-End Engineer
 tags: [JavaScript, CSS, AEM, Spectrum, Java]
 order: 5
 size: normal
-image: /projects/dexter-aem/cover/dexter-cover.png
+image: ../../assets/covers/dexter-cover.png
 tabletSize: normal
 ---
 

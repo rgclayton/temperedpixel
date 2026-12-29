@@ -10,7 +10,7 @@ tags: [AI Agents, Automation, Documentation, Accessibility, Developer Tooling]
 order: 4
 size: wide
 tabletSize: normal
-image: /projects/ai-assisted-tooling/cover/ai-tooling-cover.png
+image: ../../assets/covers/ai-tooling-cover.png
 ---
 
 ## Overview

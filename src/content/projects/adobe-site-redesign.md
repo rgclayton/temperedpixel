@@ -10,7 +10,7 @@ tags: [JavaScript, CSS, Design Tokens, Performance, Accessibility, Technical Lea
 order: 1
 size: wide
 tabletSize: normal
-image: /projects/adobe-site-redesign/cover/adobe-homepage.png
+image: ../../assets/covers/adobe-homepage.png
 gallery:
   - src: ../../assets/projects/adobe-site-redesign/adobe-homepage.webp
     alt: Full-length screenshot of the redesigned Adobe.com homepage

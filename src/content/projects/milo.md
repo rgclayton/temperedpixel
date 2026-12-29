@@ -11,7 +11,7 @@ github: https://github.com/adobecom/milo
 live: https://adobe.com
 order: 2
 size: normal
-image: /projects/milo/cover/milo-cover.png
+image: ../../assets/covers/milo-cover.png
 ---
 
 ## Overview

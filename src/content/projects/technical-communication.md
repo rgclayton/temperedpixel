@@ -9,7 +9,7 @@ role: Senior Front-End Engineer
 tags: [Documentation, Education, AEM, Franklin, AI-Assisted Tooling]
 order: 7
 size: wide
-image: /projects/technical-communication/cover/tech-comms-milo-cover.png
+image: ../../assets/covers/tech-comms-milo-cover.png
 ---
 
 ## Overview

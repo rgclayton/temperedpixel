@@ -17,7 +17,8 @@ const projects = defineCollection({
     tags:        z.array(z.string()),
     github:      z.string().url().optional(),
     live:        z.string().url().optional(),
-    image:       z.string().optional(),
+    // Cover in src/assets/covers; optimized at build (see utils/cover.ts)
+    image:       image().optional(),
     order:       z.number().default(99),
     // Homepage bento grid span. See ProjectCard.astro.
     size:        z.enum(['normal', 'wide', 'tall', 'large']).default('normal'),

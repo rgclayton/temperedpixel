@@ -11,7 +11,7 @@ github: https://github.com/rgclayton/otto-app
 order: 6
 size: tall
 tabletSize: normal
-image: /projects/otto/cover/otto-cover.png
+image: ../../assets/covers/otto-cover.png
 gallery:
   - src: ../../assets/projects/otto/otto-today.png
     mobile: ../../assets/projects/otto/otto-today-mobile.png

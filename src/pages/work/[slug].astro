@@ -3,6 +3,8 @@ import { getCollection, render, type CollectionEntry } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Lightbox from '../../components/Lightbox.astro';
 import Showcase from '../../components/showcase/Showcase.astro';
+import loraUrl from '@fontsource-variable/lora/files/lora-latin-wght-normal.woff2?url';
+import { coverUrl, coverShareUrl } from '../../utils/cover';
 
 export async function getStaticPaths() {
   // Placeholders get no page until they have real content.
@@ -29,11 +31,16 @@ const all = await getCollection('projects');
 const sorted = all.filter(p => !p.data.placeholder).sort((a, b) => a.data.order - b.data.order);
 const idx = sorted.findIndex(p => p.id === project.id);
 const next = sorted[(idx + 1) % sorted.length];
+
+const cover = await coverUrl(image);
+const shareImage = await coverShareUrl(image);
+const nextCover = await coverUrl(next?.data.image);
 ---
 
-<Base title={title} description={summary} image={image}>
+<Base title={title} description={summary} image={shareImage}>
+  <link slot="head" rel="preload" href={loraUrl} as="font" type="font/woff2" crossorigin />
   <article class="detail">
-    {image && <div class="cover-glow" style={`background-image: url('${image}'); view-transition-name: cover-${project.id}`} aria-hidden="true" />}
+    {cover && <div class="cover-glow" style={`background-image: url('${cover}'); view-transition-name: cover-${project.id}`} aria-hidden="true" />}
 
     <a href="/#work" class="back">← Work</a>
 
@@ -67,7 +74,7 @@ const next = sorted[(idx + 1) % sorted.length];
     {next && (
       <nav class="next-project" aria-label="Next project">
         <a href={`/work/${next.id}/`} class="next-tile">
-          {next.data.image && <span class="next-bg" style={`background-image: url('${next.data.image}')`} aria-hidden="true" />}
+          {nextCover && <span class="next-bg" style={`background-image: url('${nextCover}')`} aria-hidden="true" />}
           <span class="next-label">Next project</span>
           <span class="next-title">{next.data.title} <span aria-hidden="true">→</span></span>
         </a>

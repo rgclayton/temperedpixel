@@ -11,7 +11,7 @@ github: https://github.com/adobecom/milo
 order: 3
 size: tall
 tabletSize: normal
-image: /projects/forge/cover/forge-cover.png
+image: ../../assets/covers/forge-cover.png
 ---
 
 ## Overview

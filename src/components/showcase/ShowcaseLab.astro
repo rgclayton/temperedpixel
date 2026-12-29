@@ -7,10 +7,13 @@ import Base from '../../layouts/Base.astro';
 import ShotLightbox from './ShotLightbox.astro';
 import LabToolbar from './LabToolbar.astro';
 import { labPages } from '../../data/showcase-lab';
+import adobeCover from '../../assets/covers/adobe-homepage.png';
+import { coverUrl } from '../../utils/cover';
 
 interface Props { variant: 'a' | 'b' | 'c' | 'd' }
 const { variant } = Astro.props;
 const page = labPages.find((p) => p.id === variant)!;
+const nextCover = await coverUrl(adobeCover);
 ---
 
 <Base title={`Showcase lab ${page.name}`} description="Prototype screenshot layouts." noindex>
@@ -50,7 +53,7 @@ const page = labPages.find((p) => p.id === variant)!;
 
     <nav class="next-project" aria-label="Next project">
       <a href="/work/adobe-site-redesign/" class="next-tile">
-        <span class="next-bg" style="background-image: url('/projects/adobe-site-redesign/cover/adobe-homepage.png')" aria-hidden="true"></span>
+        <span class="next-bg" style={`background-image: url('${nextCover}')`} aria-hidden="true"></span>
         <span class="next-label">Next project</span>
         <span class="next-title">Adobe.com Site Redesign <span aria-hidden="true">→</span></span>
       </a>
