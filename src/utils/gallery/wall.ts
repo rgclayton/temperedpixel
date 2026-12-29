@@ -69,7 +69,7 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
   const cam = { x: 0, y: 0 };
   const vel = { x: 0, y: 0 };
   let target: { x: number; y: number } | null = null;
-  let drag: { x: number; y: number; t: number; moved: number } | null = null;
+  let drag: { x: number; y: number; t: number; moved: number; lockY: boolean } | null = null;
   let mouse = { x: -9999, y: -9999 };
   let focus = -1;
   const heat = new Map<string, number>();
@@ -146,7 +146,9 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
     const p = local(e);
-    drag = { ...p, t: performance.now(), moved: 0 };
+    // Where the page scrolls vertically (touch-action: pan-y), a finger only pans the wall sideways
+    const lockY = e.pointerType === 'touch' && getComputedStyle(canvas).touchAction.includes('pan-y');
+    drag = { ...p, t: performance.now(), moved: 0, lockY };
     vel.x = vel.y = 0;
     target = null;
     canvas.setPointerCapture(e.pointerId);
@@ -156,12 +158,12 @@ export function createWall(root: HTMLElement, items: GalleryItem[], viewer: View
     mouse = local(e);
     if (drag) {
       const now = performance.now();
-      const dx = mouse.x - drag.x, dy = e.pointerType === 'touch' ? 0 : mouse.y - drag.y;
+      const dx = mouse.x - drag.x, dy = drag.lockY ? 0 : mouse.y - drag.y;
       const dt = Math.max(1, now - drag.t) / 1000;
       cam.x += dx; cam.y += dy;
       vel.x = vel.x * 0.6 + (dx / dt) * 0.4;
       vel.y = vel.y * 0.6 + (dy / dt) * 0.4;
-      drag = { x: mouse.x, y: mouse.y, t: now, moved: drag.moved + Math.hypot(dx, dy) };
+      drag = { ...drag, x: mouse.x, y: mouse.y, t: now, moved: drag.moved + Math.hypot(dx, dy) };
     }
     core.wake();
   };
