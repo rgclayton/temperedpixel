@@ -1,0 +1,227 @@
+---
+import Base from '../../layouts/Base.astro';
+import { moods } from '../../utils/art/moods';
+import { families, looks, MAX_INCHES, MIN_INCHES } from '../../utils/art/recipe';
+
+// Unlisted prototype: art generator, phase 1 (see /studio labs)
+const formats = [
+  ['8x10', '8 × 10 in'], ['11x14', '11 × 14 in'], ['16x20', '16 × 20 in'], ['18x24', '18 × 24 in'], ['12x12', '12 in square'],
+];
+const locks = [
+  { id: 'layout', label: 'Composition' },
+  { id: 'color', label: 'Color' },
+  { id: 'shapes', label: 'Shapes' },
+];
+const dials = [
+  { id: 'density', label: 'Density' },
+  { id: 'scale', label: 'Shape size' },
+  { id: 'chaos', label: 'Chaos' },
+];
+const finish = [
+  { id: 'gradient', label: 'Gradient' },
+  { id: 'texture', label: 'Grain' },
+];
+---
+
+<Base title="Art lab" description="Generate printable art from patterns, color and your own photos." noindex>
+  <div class="art" data-art-lab>
+    <header class="intro">
+      <p class="eyebrow">Studio lab</p>
+      <h1 class="heading">Art lab</h1>
+    </header>
+
+    <div class="bench">
+      <section class="stage-col" aria-label="Artwork">
+        <div class="stage" data-stage>
+          <canvas data-canvas role="img" aria-label="Generated art"></canvas>
+        </div>
+        <div class="under">
+          <button type="button" class="btn" data-build>Replay build</button>
+          <p class="status" data-status role="status"></p>
+        </div>
+        <h2 class="label" id="kept-label">Recent pieces</h2>
+        <ul class="kept-strip" data-kept role="list" aria-labelledby="kept-label"></ul>
+      </section>
+
+      <section class="panel" aria-label="Controls">
+        <div class="group">
+          <button type="button" class="btn primary" data-surprise>Surprise me</button>
+          <div class="locks" role="group" aria-label="Keep while rerolling">
+            <span class="label">Keep</span>
+            {locks.map((l) => <button type="button" class="chip" data-lock={l.id} aria-pressed="false">{l.label}</button>)}
+          </div>
+        </div>
+
+        <div class="group">
+          <h2 class="label">Your photo</h2>
+          <div class="row">
+            <button type="button" class="btn" data-photo-pick>Choose a photo</button>
+            <button type="button" class="btn quiet" data-photo-clear hidden>Remove</button>
+          </div>
+          <input type="file" accept="image/*" data-photo hidden />
+          <p class="note" data-photo-note></p>
+          <div data-only="photo" hidden>
+            <label class="dial"><span>Photo amount <small data-out="photoAmount" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
+          </div>
+          <p class="note warn" data-photo-warn hidden>Parts of this photo may print soft at this size. Use a larger photo or a smaller print.</p>
+        </div>
+
+        <div class="group">
+          <label class="field"><span class="label">Look</span>
+            <select data-look>
+              <option value="any">Any look</option>
+              {Object.entries(looks).map(([id, label]) => <option value={id}>{label}</option>)}
+            </select></label>
+          {dials.map((d) => (
+            <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
+          ))}
+          <div data-only="kaleidoscope" hidden>
+            <label class="dial"><span>Mirrors <small data-out="symmetry" aria-hidden="true"></small></span>
+              <input type="range" min="3" max="12" step="1" data-dial="symmetry" /></label>
+          </div>
+        </div>
+
+        <div class="group">
+          <label class="field"><span class="label">Mood</span>
+            <select data-mood>
+              <option value="any">Any mood</option>
+              <option value="photo" disabled>Match my photo</option>
+              {Object.entries(moods).map(([id, m]) => <option value={id}>{m.label}</option>)}
+            </select></label>
+          <p class="note">Now: <span data-mood-now></span></p>
+          <div class="swatches" role="group" aria-label="Colors">
+            {['bg-0', 'bg-1'].map((id, i) => <input type="color" data-swatch={id} aria-label={`Background color ${i + 1}`} />)}
+            <span class="divider" aria-hidden="true"></span>
+            {[0, 1, 2, 3, 4].map((i) => <input type="color" data-swatch={`inks-${i}`} aria-label={`Shape color ${i + 1}`} />)}
+          </div>
+          {finish.map((d) => (
+            <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
+          ))}
+        </div>
+
+        <fieldset class="group">
+          <legend class="label">Shapes</legend>
+          {Object.entries(families).map(([id, label]) => (
+            <label class="check"><input type="checkbox" value={id} data-family />{label}</label>
+          ))}
+        </fieldset>
+
+        <div class="group">
+          <label class="field"><span class="label">Print size</span>
+            <select data-format>
+              {formats.map(([id, label]) => <option value={id}>{label}</option>)}
+              <option value="custom">Custom size</option>
+            </select></label>
+          <div class="row custom" data-custom hidden>
+            <label>Width (in)<input type="number" min={MIN_INCHES} max={MAX_INCHES} step="0.25" data-w /></label>
+            <label>Height (in)<input type="number" min={MIN_INCHES} max={MAX_INCHES} step="0.25" data-h /></label>
+          </div>
+          <div class="row">
+            <button type="button" class="btn quiet" data-turn>Rotate canvas</button>
+          </div>
+          <p class="note" data-pixels></p>
+          <button type="button" class="btn primary-line" data-save>Save print file</button>
+          <div class="row">
+            <button type="button" class="btn quiet" data-recipe-save>Save recipe</button>
+            <button type="button" class="btn quiet" data-recipe-open>Open recipe</button>
+          </div>
+          <input type="file" accept="application/json,.json" data-recipe hidden />
+          <p class="note">A recipe is a small file that recreates this exact piece.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { onPageReady } from '../../utils/page-ready';
+  import { startLab } from '../../utils/art/lab';
+
+  onPageReady(() => {
+    const root = document.querySelector<HTMLElement>('[data-art-lab]');
+    if (root) startLab(root);
+  });
+</script>
+
+<style>
+  .art { padding: 96px var(--page-inline) 80px; }
+  .eyebrow, .label {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.4;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim);
+  }
+  .heading { font-size: clamp(28px, 4vw, 40px); margin: 4px 0 24px; }
+  .bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  [hidden] { display: none !important; }
+
+  .stage {
+    display: grid; place-items: center; padding: clamp(12px, 2.5vw, 32px);
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+  }
+  .stage.dropping { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  canvas {
+    --ratio: 0.8;
+    display: block; aspect-ratio: var(--ratio); height: auto;
+    width: min(100%, calc((100vh - 250px) * var(--ratio)));
+    min-width: min(100%, 240px); box-shadow: var(--shadow-shot);
+  }
+  .under { display: flex; align-items: center; gap: 16px; min-height: 40px; margin: 14px 0 22px; }
+  .status { font-size: 13px; color: var(--text-muted); }
+
+  .kept-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; list-style: none; }
+  .kept-strip :global(.kept) {
+    display: block; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none;
+    cursor: pointer; overflow: hidden; transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .kept-strip :global(.kept img) { height: 76px; width: auto; }
+  .kept-strip :global(.kept:hover) { border-color: var(--accent-text); }
+  .kept-strip :global(.kept[aria-current]) { border-color: var(--accent-text); box-shadow: 0 0 0 2px var(--accent-text); }
+
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--border); }
+  .group:first-child { padding-top: 0; border-top: 0; }
+  /* Floating takes the legend off the border line and into the grid */
+  legend.label { float: left; padding: 0; }
+  .row, .locks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+  .warn { color: var(--temper-straw); }
+  .field { display: grid; gap: 6px; }
+
+  .btn, .chip, select, input[type='number'] {
+    font-family: var(--font-body); font-size: 14px; font-weight: 450; color: var(--text);
+    background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 6px;
+    min-height: 40px; padding: 0 14px;
+  }
+  .btn, .chip { cursor: pointer; transition: border-color 0.2s, background-color 0.2s, color 0.2s; }
+  .btn:hover, .chip:hover, select:hover { border-color: var(--accent-text); }
+  .btn:disabled { opacity: 0.5; cursor: default; border-color: var(--glass-border); }
+  .primary { min-height: 52px; font-size: 16px; font-weight: 600; color: var(--bg); background: var(--accent-text); border-color: transparent; }
+  .primary:hover { background: color-mix(in srgb, var(--accent-text) 85%, var(--text)); }
+  .primary-line { min-height: 46px; font-weight: 600; border-color: var(--accent-text); }
+  .quiet { background: none; }
+  .chip { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 17px; }
+  .chip[aria-pressed='true'] { background: var(--accent-glow); border-color: var(--accent-text); color: var(--accent-text); }
+  .chip[aria-pressed='true']::before { content: '✓ '; }
+  select { width: 100%; }
+
+  .dial { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
+  .dial span { display: flex; justify-content: space-between; }
+  .dial small { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
+  input[type='range'] { width: 100%; height: 24px; accent-color: var(--accent-text); }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 14px; color: var(--text-muted); }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent-text); }
+  .swatches { display: flex; align-items: center; gap: 6px; }
+  .swatches input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
+  .swatches input::-webkit-color-swatch-wrapper { padding: 0; }
+  .swatches input::-webkit-color-swatch { border: 0; border-radius: 5px; }
+  .divider { width: 1px; height: 24px; background: var(--glass-border); }
+  .custom label { flex: 1; display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
+  .custom input { width: 100%; }
+
+  @media (min-width: 900px) {
+    .bench { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }
+    .stage-col { position: sticky; top: 84px; align-self: start; }
+  }
+</style>

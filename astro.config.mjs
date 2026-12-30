@@ -24,5 +24,5 @@ export default defineConfig({
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
 
   // Keep noindex pages (labs, drafts in /learn, 404) out of the sitemap
-  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/(glass-lab|gallery-lab|showcase-[a-z]))\/?$/.test(page) && !page.includes('/learn/') })],
+  integrations: [sitemap({ filter: (page) => !/\/(404|studio\/(glass-lab|gallery-lab|art-lab|showcase-[a-z]))\/?$/.test(page) && !page.includes('/learn/') })],
 });

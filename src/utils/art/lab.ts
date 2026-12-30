@@ -1,0 +1,383 @@
+import { moods, moodPalette, moodForPhoto, photoPalette, type MoodId } from './moods';
+import { describePhoto, readPhoto, type PhotoTraits } from './photo';
+import { withDpi } from './png';
+import { DPI, firstRecipe, fitSize, parseRecipe, reroll, type Family, type Locks, type Recipe, type Wishes } from './recipe';
+import { createPainter } from './render';
+import { compose } from './scene';
+
+interface Photo { name: string; bitmap: ImageBitmap; traits: PhotoTraits }
+interface Kept { recipe: Recipe; photo: Photo | null; mood: Wishes['mood']; thumb: string }
+
+const BUILD_MS = 2600;
+const MAX_KEPT = 12;
+const PREVIEW_EDGE = 1600;
+
+const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+
+export function startLab(root: HTMLElement) {
+  const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const all = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+  const canvas = $<HTMLCanvasElement>('[data-canvas]');
+  const status = $('[data-status]');
+  const buildBtn = $<HTMLButtonElement>('[data-build]');
+  const saveBtn = $<HTMLButtonElement>('[data-save]');
+  const photoInput = $<HTMLInputElement>('[data-photo]');
+  const photoNote = $('[data-photo-note]');
+  const photoWarn = $('[data-photo-warn]');
+  const lookSel = $<HTMLSelectElement>('[data-look]');
+  const moodSel = $<HTMLSelectElement>('[data-mood]');
+  const formatSel = $<HTMLSelectElement>('[data-format]');
+  const strip = $('[data-kept]');
+
+  let recipe = firstRecipe();
+  let photo: Photo | null = null;
+  let kept: Kept[] = [];
+  let current: Kept | null = null;
+  let run = 0;
+  let building = false;
+  let stopRequested = false;
+
+  const say = (text: string) => { status.textContent = text; };
+  const locks = (): Locks => {
+    const on = (id: string) => $(`[data-lock="${id}"]`).getAttribute('aria-pressed') === 'true';
+    return { layout: on('layout'), color: on('color'), shapes: on('shapes') };
+  };
+  const wishes = (): Wishes => ({ look: lookSel.value as Wishes['look'], mood: moodSel.value as Wishes['mood'] });
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Drawing ---------- */
+
+  async function show({ animate = false, keep = false } = {}) {
+    const id = ++run;
+    const px = PREVIEW_EDGE / (Math.max(recipe.width, recipe.height) * (1000 / Math.min(recipe.width, recipe.height)));
+    const scene = compose(recipe);
+    const width = Math.round(scene.w * px), height = Math.round(scene.h * px);
+    animate &&= !calm();
+    building = animate;
+    stopRequested = false;
+    buildBtn.textContent = animate ? 'Stop here' : 'Replay build';
+
+    // Tweaks draw off-screen and swap in, so the picture never flashes
+    const target = animate ? canvas : document.createElement('canvas');
+    target.width = width; target.height = height;
+    const painter = createPainter(target.getContext('2d')!, scene, px, photo?.bitmap ?? null);
+    const goal = Math.round(painter.total * recipe.stop);
+    canvas.style.setProperty('--ratio', String(scene.w / scene.h));
+
+    let done = 0;
+    const start = performance.now();
+    while (done < goal) {
+      const t = animate ? Math.min(1, (performance.now() - start) / BUILD_MS) : 1;
+      const to = animate ? Math.max(done + 1, Math.round(goal * t)) : goal;
+      const until = performance.now() + (animate ? 14 : 40);
+      while (done < Math.min(to, goal) && performance.now() < until) { painter.draw(done, done + 1); done++; }
+      if (stopRequested) break;
+      if (done < goal) await frame();
+      if (id !== run) return;
+    }
+    if (stopRequested) recipe.stop = done / painter.total;
+    painter.finish();
+    if (target !== canvas) {
+      canvas.width = width; canvas.height = height;
+      canvas.getContext('2d')!.drawImage(target, 0, 0);
+    }
+    building = false;
+    buildBtn.textContent = 'Replay build';
+    canvas.setAttribute('aria-label', `Generated art: ${moods[recipe.mood].label} ${recipe.look}, ${recipe.width} by ${recipe.height} inches`);
+    remember(keep);
+  }
+
+  function remember(asNew: boolean) {
+    const small = document.createElement('canvas');
+    const k = 160 / Math.max(canvas.width, canvas.height);
+    small.width = Math.round(canvas.width * k); small.height = Math.round(canvas.height * k);
+    const sctx = small.getContext('2d')!;
+    sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(canvas, 0, 0, small.width, small.height);
+    const entry: Kept = { recipe: structuredClone(recipe), photo, mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
+    if (asNew || !current) kept = [entry, ...kept].slice(0, MAX_KEPT);
+    else kept = kept.map((k) => (k === current ? entry : k));
+    current = entry;
+    paintStrip();
+  }
+
+  function paintStrip() {
+    const focused = strip.contains(document.activeElement) ? [...strip.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
+    strip.replaceChildren(...kept.map((entry, i) => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'kept';
+      btn.setAttribute('aria-label', `Go back to piece ${kept.length - i}: ${moods[entry.recipe.mood].label} ${entry.recipe.look}`);
+      if (entry === current) btn.setAttribute('aria-current', 'true');
+      const img = new Image();
+      img.src = entry.thumb;
+      img.alt = '';
+      btn.append(img);
+      btn.addEventListener('click', () => {
+        current = entry;
+        recipe = structuredClone(entry.recipe);
+        photo = entry.photo;
+        moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photo;
+        moodSel.value = entry.mood === 'photo' && !photo ? 'any' : entry.mood;
+        syncControls();
+        void show();
+      });
+      li.append(btn);
+      return li;
+    }));
+    if (focused >= 0) strip.querySelectorAll('button')[Math.min(focused, kept.length - 1)]?.focus();
+  }
+
+  /* ---------- Controls ---------- */
+
+  function syncControls() {
+    for (const input of all<HTMLInputElement>('[data-dial]')) {
+      const value = recipe[input.dataset.dial as 'density'];
+      input.value = String(value);
+      const out = root.querySelector(`[data-out="${input.dataset.dial}"]`);
+      if (out) out.textContent = input.dataset.dial === 'symmetry' ? String(value * 2) : `${Math.round(value * 100)}%`;
+    }
+    for (const box of all<HTMLInputElement>('[data-family]')) box.checked = recipe.families.includes(box.value as Family);
+    for (const swatch of all<HTMLInputElement>('[data-swatch]')) {
+      const [group, i] = swatch.dataset.swatch!.split('-');
+      swatch.value = recipe.palette[group as 'bg' | 'inks'][Number(i)];
+    }
+    $('[data-only="kaleidoscope"]').hidden = recipe.look !== 'kaleidoscope';
+    $('[data-only="photo"]').hidden = !photo;
+    $('[data-photo-clear]').hidden = !photo;
+    $('[data-mood-now]').textContent = moods[recipe.mood].label;
+
+    const size = [recipe.width, recipe.height];
+    const id = `${Math.min(...size)}x${Math.max(...size)}`;
+    formatSel.value = [...formatSel.options].some((o) => o.value === id) ? id : 'custom';
+    $('[data-custom]').hidden = formatSel.value !== 'custom';
+    $<HTMLInputElement>('[data-w]').value = String(recipe.width);
+    $<HTMLInputElement>('[data-h]').value = String(recipe.height);
+    $<HTMLButtonElement>('[data-turn]').disabled = recipe.width === recipe.height;
+    $('[data-pixels]').textContent = `${Math.round(recipe.width * DPI)} × ${Math.round(recipe.height * DPI)} px at ${DPI} DPI`;
+    photoNote.textContent = photo
+      ? `${photo.name} reads as ${moods[moodForPhoto(photo.traits)].label.toLowerCase()}: ${describePhoto(photo.traits)}.`
+      : recipe.photo ? `This piece used ${recipe.photo.name}. Add it again to complete the picture.`
+      : 'Its colors and mood steer the art. It stays on this device.';
+    checkSharpness();
+  }
+
+  /** Warn when the photo would be stretched below about 150 DPI in print. */
+  function checkSharpness() {
+    let low = false;
+    if (photo) {
+      const inchesPerUnit = Math.min(recipe.width, recipe.height) / 1000;
+      const short = Math.min(photo.bitmap.width, photo.bitmap.height);
+      low = compose(recipe).items.some((it) =>
+        (it.kind === 'photo' && (short * it.zoom) / (it.size * 2 * inchesPerUnit) < 150)
+        || (it.kind === 'photo-fill' && recipe.look === 'kaleidoscope' && it.strength > 0.4 && short / (it.size * 2 * inchesPerUnit) < 150));
+    }
+    photoWarn.hidden = !low;
+  }
+
+  let pending = 0;
+  function tweak() {
+    syncControls();
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => void show());
+  }
+
+  function surprise() {
+    recipe = reroll(recipe, locks(), wishes(), photo?.traits ?? null);
+    syncControls();
+    say(`New piece: ${moods[recipe.mood].label}, ${recipe.look}.`);
+    void show({ animate: true, keep: true });
+  }
+
+  $('[data-surprise]').addEventListener('click', surprise);
+  for (const btn of all('[data-lock]')) btn.addEventListener('click', () => {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
+  });
+  buildBtn.addEventListener('click', () => {
+    if (building) { stopRequested = true; return; }
+    recipe.stop = 1;
+    void show({ animate: true });
+  });
+  lookSel.addEventListener('change', () => {
+    if (lookSel.value === 'any') return;
+    recipe.look = lookSel.value as Recipe['look'];
+    tweak();
+  });
+  moodSel.addEventListener('change', () => {
+    if (moodSel.value === 'any') return;
+    const usePhoto = moodSel.value === 'photo' && photo;
+    recipe.mood = usePhoto ? moodForPhoto(photo!.traits) : (moodSel.value as MoodId);
+    recipe.palette = usePhoto ? photoPalette(photo!.traits, recipe.mood, recipe.seeds.color) : moodPalette(recipe.mood, recipe.seeds.color);
+    tweak();
+  });
+  for (const input of all<HTMLInputElement>('[data-dial]')) input.addEventListener('input', () => {
+    recipe[input.dataset.dial as 'density'] = Number(input.value);
+    tweak();
+  });
+  for (const box of all<HTMLInputElement>('[data-family]')) box.addEventListener('change', () => {
+    const on = all<HTMLInputElement>('[data-family]').filter((b) => b.checked).map((b) => b.value as Family);
+    if (!on.length) { box.checked = true; say('Keep at least one kind of shape.'); return; }
+    recipe.families = on;
+    tweak();
+  });
+  for (const swatch of all<HTMLInputElement>('[data-swatch]')) swatch.addEventListener('input', () => {
+    const [group, i] = swatch.dataset.swatch!.split('-');
+    recipe.palette = structuredClone(recipe.palette);
+    recipe.palette[group as 'bg' | 'inks'][Number(i)] = swatch.value;
+    tweak();
+  });
+
+  /* ---------- Format ---------- */
+
+  function resize(width: number, height: number) {
+    const size = fitSize(width, height);
+    Object.assign(recipe, size);
+    if (size.width !== width || size.height !== height) say(`Adjusted to ${size.width} × ${size.height} in to stay inside the size limits.`);
+    tweak();
+  }
+  formatSel.addEventListener('change', () => {
+    if (formatSel.value === 'custom') { $('[data-custom]').hidden = false; $('[data-w]').focus(); return; }
+    const [a, b] = formatSel.value.split('x').map(Number);
+    const wide = recipe.width > recipe.height;
+    resize(wide ? b : a, wide ? a : b);
+  });
+  $('[data-turn]').addEventListener('click', () => resize(recipe.height, recipe.width));
+  for (const sel of ['[data-w]', '[data-h]']) $(sel).addEventListener('change', () => {
+    const w = $<HTMLInputElement>('[data-w]').valueAsNumber, h = $<HTMLInputElement>('[data-h]').valueAsNumber;
+    if (w > 0 && h > 0) resize(w, h);
+    else syncControls();
+  });
+
+  /* ---------- Photo ---------- */
+
+  async function addPhoto(file: File) {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch {
+      say(`This browser can't open ${file.name}. Try a JPEG or PNG.`);
+      return;
+    }
+    const k = 96 / Math.max(bitmap.width, bitmap.height);
+    const small = document.createElement('canvas');
+    small.width = Math.max(8, Math.round(bitmap.width * k)); small.height = Math.max(8, Math.round(bitmap.height * k));
+    const sctx = small.getContext('2d', { willReadFrequently: true })!;
+    // White behind transparent graphics, so empty areas don't read as black
+    sctx.fillStyle = 'white';
+    sctx.fillRect(0, 0, small.width, small.height);
+    sctx.drawImage(bitmap, 0, 0, small.width, small.height);
+    const traits = readPhoto(sctx.getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+
+    // A reopened recipe waiting for this photo should come back exactly, not reroll
+    const completes = !photo && recipe.photo?.name === file.name;
+    photo = { name: file.name, bitmap, traits };
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = false;
+    if (completes) {
+      say(`${file.name} added back to the piece.`);
+      tweak();
+      return;
+    }
+    recipe.photo = { name: file.name, spots: traits.spots };
+    moodSel.value = 'photo';
+    surprise();
+  }
+  photoInput.addEventListener('change', () => {
+    const file = photoInput.files?.[0];
+    photoInput.value = '';
+    if (file) void addPhoto(file);
+  });
+  $('[data-photo-pick]').addEventListener('click', () => photoInput.click());
+  $('[data-photo-clear]').addEventListener('click', () => {
+    photo = null;
+    recipe.photo = null;
+    if (moodSel.value === 'photo') moodSel.value = 'any';
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = true;
+    say('Photo removed.');
+    tweak();
+    $('[data-photo-pick]').focus();
+  });
+  const stage = $('[data-stage]');
+  stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('dropping'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('dropping'));
+  stage.addEventListener('drop', (e) => {
+    e.preventDefault();
+    stage.classList.remove('dropping');
+    const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
+    if (file) void addPhoto(file);
+    else say('Drop an image file, such as a JPEG or PNG.');
+  });
+
+  /* ---------- Saving ---------- */
+
+  function download(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const link = Object.assign(document.createElement('a'), { href: url, download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  const fileName = (r: Recipe) => `art-${r.mood}-${r.seeds.layout}-${r.width}x${r.height}in`;
+
+  async function savePrint() {
+    // Work from copies: the visitor can keep playing while the file renders
+    const piece = structuredClone(recipe), bitmap = photo?.bitmap ?? null;
+    const big = document.createElement('canvas');
+    big.width = Math.round(piece.width * DPI);
+    big.height = Math.round(piece.height * DPI);
+    saveBtn.disabled = true;
+    try {
+      const ctx = big.getContext('2d');
+      if (!ctx) throw new Error('No canvas');
+      const scene = compose(piece);
+      const painter = createPainter(ctx, scene, big.width / scene.w, bitmap);
+      const goal = Math.round(painter.total * piece.stop);
+      let told = -1;
+      for (let i = 0; i < goal;) {
+        const until = performance.now() + 60;
+        while (i < goal && performance.now() < until) { painter.draw(i, i + 1); i++; }
+        const quarter = Math.floor((i / goal) * 4) * 25;
+        if (quarter !== told) { told = quarter; say(`Drawing at full size: ${quarter}%`); }
+        await frame();
+      }
+      painter.finish();
+      // Oversized canvases go blank instead of throwing; the background is always opaque
+      if (ctx.getImageData(0, 0, 1, 1).data[3] === 0) throw new Error('Canvas too large');
+      say('Writing the file…');
+      const png = await new Promise<Blob | null>((done) => big.toBlob(done, 'image/png'));
+      if (!png) throw new Error('No image data');
+      download(await withDpi(png, DPI), `${fileName(piece)}.png`);
+      say(`Saved: ${piece.width} × ${piece.height} in, ${big.width} × ${big.height} px, ${DPI} DPI.`);
+    } catch {
+      say("This device couldn't make a file that large. Try a smaller size or a desktop browser.");
+    } finally {
+      big.width = big.height = 0;
+      saveBtn.disabled = false;
+    }
+  }
+  saveBtn.addEventListener('click', () => void savePrint());
+
+  $('[data-recipe-save]').addEventListener('click', () => {
+    download(new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' }), `${fileName(recipe)}.json`);
+    say(recipe.photo ? 'Recipe saved. Keep your photo too: the recipe only stores its name.' : 'Recipe saved.');
+  });
+  const recipeInput = $<HTMLInputElement>('[data-recipe]');
+  $('[data-recipe-open]').addEventListener('click', () => recipeInput.click());
+  recipeInput.addEventListener('change', async () => {
+    const file = recipeInput.files?.[0];
+    recipeInput.value = '';
+    if (!file) return;
+    const opened = parseRecipe(await file.text());
+    if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
+    recipe = opened;
+    if (photo && recipe.photo?.name !== photo.name) photo = null;
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photo;
+    moodSel.value = photo ? 'photo' : 'any';
+    lookSel.value = 'any';
+    syncControls();
+    say(recipe.photo && !photo ? `Recipe opened. Add ${recipe.photo.name} to complete it.` : 'Recipe opened.');
+    void show({ keep: true });
+  });
+
+  syncControls();
+  void show({ animate: true, keep: true });
+}
