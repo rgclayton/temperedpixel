@@ -68,17 +68,17 @@ export function styleFor(style: Style, now: PhotoLook, photo: PhotoTraits, r: Rn
         lines: { ...plainLines }, look: 'beads', backdrop: 'flow', anchor: [0.5, fade === 'bottom' ? 0.66 : fade === 'top' ? 0.36 : 0.5],
       };
     }
-    case 'front': return { photo: base, lines: { ...plainLines, front: 'dark', frontAmount: clamp(0.18 + photo.light * 0.35, 0.2, 0.45) }, look: 'lines', backdrop: 'contour', anchor: [range(r, 0.4, 0.6), 0.36] };
+    case 'front': return { photo: base, lines: { ...plainLines, front: photo.subject?.front ?? 'dark', frontAmount: photo.subject?.amount ?? clamp(0.18 + photo.light * 0.35, 0.2, 0.45) }, look: 'lines', backdrop: 'contour', anchor: [range(r, 0.4, 0.6), 0.36] };
     case 'ink': return {
       photo: { ...base, tone: pick(r, ['wash', 'wash', 'duo'] as const) },
-      lines: { ...plainLines, blend: photo.light > 0.5 ? 'multiply' : 'screen' }, look: 'lines', backdrop: 'flow', anchor: middle,
+      lines: { ...plainLines, blend: photo.light > 0.7 ? 'multiply' : 'screen' }, look: 'lines', backdrop: 'flow', anchor: middle,
     };
     default: return { photo: { ...base, tone: r() < 0.2 ? 'duo' : 'original' }, lines: { ...plainLines }, look: 'lines', backdrop: 'contour', anchor: middle };
   }
 }
 
 export function randomStyle(photo: PhotoTraits, r: Rng): Style {
-  return pick(r, ['over', 'inside', 'fade', 'ink', 'over', ...(photo.contrast > 0.16 ? ['front', 'front'] : [])] as Style[]);
+  return pick(r, ['over', 'inside', 'fade', 'ink', 'over', ...((photo.subject?.split ?? 0) > 0.35 ? ['front', 'front'] : [])] as Style[]);
 }
 
 /** Read saved collage settings, falling back to plain ones. */

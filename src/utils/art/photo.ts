@@ -13,6 +13,8 @@ export interface PhotoTraits {
   hues: { hex: string; weight: number }[];
   /** Most detailed places in the photo, as 0-1 coordinates */
   spots: [number, number][];
+  /** What could stand in front of line work, with how clearly it splits from the space above */
+  subject?: { front: 'dark' | 'light'; amount: number; split: number };
 }
 
 /** Read a small RGBA copy of the photo: overall feel, main colors and where the detail is. */
@@ -33,7 +35,26 @@ export function readPhoto(data: Uint8ClampedArray, w: number, h: number): PhotoT
     colors: mainColors(labs),
     hues: mainHues(labs),
     spots: detailSpots(labs, w, h),
+    subject: findSubject(data, w, h),
   };
+}
+
+/** Try brightness cut-offs for the one that covers the lower photo most and the upper middle least. */
+function findSubject(data: Uint8ClampedArray, w: number, h: number): NonNullable<PhotoTraits['subject']> {
+  const above: number[] = [], below: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, light = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+    if (y > h * 0.6) below.push(light);
+    else if (x > w * 0.2 && x < w * 0.8) above.push(light);
+  }
+  const share = (list: number[], hit: (l: number) => boolean) => list.filter(hit).length / Math.max(1, list.length);
+  let best = { front: 'dark' as 'dark' | 'light', amount: 0.3, split: -1 };
+  for (const front of ['dark', 'light'] as const) for (let amount = 0.1; amount < 0.75; amount += 0.05) {
+    const hit = front === 'dark' ? (l: number) => l < 15 + amount * 200 : (l: number) => l > 240 - amount * 200;
+    const split = share(below, hit) - share(above, hit) * 1.3;
+    if (split > best.split) best = { front, amount, split };
+  }
+  return best;
 }
 
 /** Averages turn grey, so sample each part of the color wheel on its own and favor its vivid pixels. */

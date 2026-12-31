@@ -336,7 +336,7 @@ const finish = [
   .start { justify-self: start; }
   .color { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); }
   .color input { width: 52px; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
-  .pad { width: 100%; color: var(--text); border: 1px solid var(--glass-border); border-radius: 6px; background: var(--bg-card); touch-action: none; cursor: crosshair; }
+  .pad { user-select: none; -webkit-user-select: none; width: 100%; color: var(--text); border: 1px solid var(--glass-border); border-radius: 6px; background: var(--bg-card); touch-action: none; cursor: crosshair; }
   .stack { display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
   .link { padding: 4px 0; border: 0; background: none; font-family: var(--font-body); font-size: 13px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }

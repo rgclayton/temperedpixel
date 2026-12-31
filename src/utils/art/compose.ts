@@ -156,7 +156,7 @@ export function drawPhotos(ctx: Ctx, shown: Shown[], art: Art, tints: Tints, px:
       lctx.drawImage(brushMask(mw, bitmap.height * m, strokes, mw), r.x * k, r.y * k, r.w * k, r.h * k);
       lctx.globalCompositeOperation = 'source-over';
     }
-    if (!inside) softEdges(lctx, r, open, k);
+    softEdges(lctx, r, open, k);
     fadeOut(lctx, w * k, h * k, look);
     if (inside) {
       const [mask, mctx] = sheet(w, h);
