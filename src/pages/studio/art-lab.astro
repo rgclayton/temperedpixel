@@ -73,10 +73,19 @@ const finish = [
       <section class="panel" aria-label="Controls">
         <div class="group">
           <button type="button" class="btn primary" data-surprise>Surprise me</button>
-          <div class="locks" role="group" aria-label="Keep while rerolling">
+          <div class="locks" role="group" aria-label="Keep while rerolling" aria-describedby="keep-note">
             <span class="label">Keep</span>
             {locks.map((l) => <button type="button" class="chip" data-lock={l.id} aria-pressed="false">{l.label}</button>)}
           </div>
+          <p class="note" id="keep-note" data-keep-note>Keep the parts you like. Surprise me changes the rest.</p>
+          <details>
+            <summary>What each one keeps</summary>
+            <ul class="stack note" role="list">
+              <li><strong>Composition:</strong> where shapes sit, their size and number, the look, the background lines and any shapes you changed by hand.</li>
+              <li><strong>Color:</strong> the mood, colors, gradient and grain.</li>
+              <li><strong>Shapes:</strong> which shapes are used and the patterns inside them.</li>
+            </ul>
+          </details>
           <details>
             <summary>Limit what Surprise me uses</summary>
             <div class="stack">

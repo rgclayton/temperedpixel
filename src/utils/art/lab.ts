@@ -423,6 +423,11 @@ export function startLab(root: HTMLElement) {
   $('[data-surprise]').addEventListener('click', surprise);
   for (const btn of all('[data-lock]')) btn.addEventListener('click', () => {
     btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
+    const named = (on: boolean) => all('[data-lock]').filter((b) => (b.getAttribute('aria-pressed') === 'true') === on).map((b) => b.textContent!.trim().toLowerCase()).join(' and ');
+    const kept = named(true), rest = named(false);
+    $('[data-keep-note]').textContent = !kept ? 'Keep the parts you like. Surprise me changes the rest.'
+      : !rest ? 'Everything is kept, so Surprise me has nothing to change.'
+      : `Keeping ${kept}. Surprise me will change ${rest}.`;
   });
   buildBtn.addEventListener('click', () => {
     if (building) { stopRequested = true; return; }
