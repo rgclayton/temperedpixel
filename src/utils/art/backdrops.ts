@@ -9,7 +9,7 @@ type Point = [number, number];
 export interface Area { kind: 'area'; loops: Point[][] }
 export interface Dot { kind: 'dot'; x: number; y: number; r: number }
 /** `near` sets how bold a mark is, 0 to 1. Left out, it follows the distance to the closest shape. */
-export type BackMark = (Exclude<Mark, { kind: 'bead' | 'circle' }> | Area | Dot) & { near?: number };
+export type BackMark = (Exclude<Mark, { kind: 'bead' | 'circle' | 'stamp' }> | Area | Dot) & { near?: number };
 export interface Source { x: number; y: number; size: number }
 
 export interface BackgroundStyle {

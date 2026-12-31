@@ -17,6 +17,7 @@ const locks = [
   { id: 'shapes', label: 'Shapes' },
   { id: 'ground', label: 'Background' },
 ];
+const tabs = [['shapes', 'Shapes'], ['background', 'Background'], ['photo', 'Photo'], ['color', 'Color'], ['finish', 'Finish']];
 const dials = [
   { id: 'density', label: 'Density' },
   { id: 'scale', label: 'Shape size' },
@@ -110,15 +111,18 @@ const shapeGroups = [
               </div>
             </div>
           </details>
+          <div class="tabs" role="tablist" aria-label="Settings">
+            {tabs.map(([id, label], i) => <button type="button" role="tab" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-selected={String(i === 0)} tabindex={i ? -1 : 0} data-tab={id}>{label}</button>)}
+          </div>
         </div>
 
-        <div class="group" data-section="background">
-          <h2 class="part">Background</h2>
+        <div class="group" data-section="background" id="panel-background" role="tabpanel" aria-labelledby="tab-background" hidden>
           <label class="field"><span class="label">Fill</span>
             <select data-fill>
               {Object.entries(fills).map(([id, label]) => <option value={id}>{label}</option>)}
-              <option value="photo">Your photo</option>
+              <option value="photo" data-needs-photo>Your photo</option>
             </select></label>
+          <p class="note" data-only="no-photo">To use a photo, <button type="button" class="link" data-to-photo>add one under Photo</button> first.</p>
           <div class="row">
             <label class="color"><input type="color" data-swatch="bg-0" /> <span data-bg-name></span></label>
             <label class="color" data-only="two-colors"><input type="color" data-swatch="bg-1" /> Color 2</label>
@@ -135,52 +139,57 @@ const shapeGroups = [
             <label class="dial"><span>Pattern strength <small data-out="backdropStrength" aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial="backdropStrength" /></label>
           </div>
-          <h3 class="label">Your photos</h3>
-          <div class="row">
-            <button type="button" class="btn" data-photo-pick>Make art from a photo</button>
-            <button type="button" class="btn quiet" data-photo-pick2 data-only="photo" hidden>Second photo</button>
+        </div>
+
+        <div class="group" data-section="photo" id="panel-photo" role="tabpanel" aria-labelledby="tab-photo" hidden>
+          <div class="row" data-only="pair" role="group" aria-label="Photo to adjust" hidden>
+            <button type="button" class="chip" data-layer="0" aria-pressed="true">First</button>
+            <button type="button" class="chip" data-layer="1" aria-pressed="false">Second</button>
+          </div>
+          <label class="field" data-only="no-photo"><span class="label">Use it for</span>
+            <select data-photo-for>
+              <option value="new">A new piece</option>
+              {Object.entries(uses).map(([id, label]) => <option value={id}>{label}</option>)}
+            </select></label>
+          <label class="field" data-only="photo" hidden><span class="label">Use it for</span>
+            <select data-set="layer.use">{Object.entries(uses).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <div class="row pair" data-photo-buttons>
+            <button type="button" class="btn" data-photo-pick>Choose a photo</button>
+            <button type="button" class="btn quiet" data-photo-clear data-only="photo" hidden>Remove</button>
           </div>
           <input type="file" accept="image/*" data-photo hidden />
           <p class="note" data-photo-note></p>
+          <p class="note" data-photo-sharp></p>
           <div class="stack" data-only="photo" hidden>
             <label class="field"><span class="label">Photo style</span>
               <select data-style>
                 <option value="any">Surprise me</option>
                 {Object.entries(styles).map(([id, label]) => <option value={id}>{label}</option>)}
               </select></label>
-            <details>
-              <summary>Adjust photo</summary>
-              <div class="stack">
-                <div class="row" data-only="pair" role="group" aria-label="Photo to adjust" hidden>
-                  <button type="button" class="chip" data-layer="0" aria-pressed="true">First</button>
-                  <button type="button" class="chip" data-layer="1" aria-pressed="false">Second</button>
-                </div>
-                <p class="note" data-photo-two></p>
-                <label class="field"><span class="label">Show it</span>
-                <select data-set="layer.use">{Object.entries(uses).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <div class="stack" data-only="placed">
-                <label class="dial"><span>Opacity <small data-out="layer.strength" aria-hidden="true"></small></span>
+            <div class="stack" data-only="placed">
+              <label class="dial"><span>Opacity <small data-out="layer.strength" aria-hidden="true"></small></span>
                 <input type="range" min="0" max="1" step="0.01" data-set="layer.strength" /></label>
-                <label class="dial"><span>Zoom <small data-out="layer.zoom" aria-hidden="true"></small></span>
+              <label class="dial"><span>Zoom <small data-out="layer.zoom" aria-hidden="true"></small></span>
                 <input type="range" min="0.2" max="5" step="0.01" data-set="layer.zoom" /></label>
-                <label class="field"><span class="label">Blending</span>
+              <label class="field"><span class="label">Blending</span>
                 <select data-set="layer.blend">{Object.entries(blends).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <label class="field"><span class="label">Color treatment</span>
+              <label class="field"><span class="label">Color treatment</span>
                 <select data-set="layer.tone">{Object.entries(tones).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <label class="field"><span class="label">Fade</span>
+              <label class="field"><span class="label">Fade</span>
                 <select data-set="layer.fade">{Object.entries(fades).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <div data-only="fade"><label class="dial"><span>Fade amount <small data-out="layer.fadeAmount" aria-hidden="true"></small></span>
+              <div data-only="fade"><label class="dial"><span>Fade amount <small data-out="layer.fadeAmount" aria-hidden="true"></small></span>
                 <input type="range" min="0" max="1" step="0.01" data-set="layer.fadeAmount" /></label></div>
-                </div>
-                <button type="button" class="btn quiet" data-photo-clear>Remove this photo</button>
-              </div>
-            </details>
-            <p class="note" data-photo-sharp></p>
+            </div>
+            <label class="dial"><span>Photo's effect on the lines <small data-out="photoAmount" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
+            <button type="button" class="link start" data-photo-pick2 data-only="one-photo">Add a second photo</button>
           </div>
         </div>
 
-        <div class="group" data-section="shapes">
-          <h2 class="part">Shapes and lines</h2>
+        <div class="group" data-section="shapes" id="panel-shapes" role="tabpanel" aria-labelledby="tab-shapes">
+          <label class="field"><span class="label">Editing</span><select data-piece></select></label>
+          <div class="stack" data-only="no-piece">
+          <p class="note">These change the whole piece. Click a shape on the canvas to change just that one.</p>
           <label class="field"><span class="label">Look</span>
             <select data-look>
               <option value="any">Any look</option>
@@ -206,7 +215,7 @@ const shapeGroups = [
             </div>
           </div>
           <label class="field"><span class="label">Fill shapes with</span>
-            <select data-inside><option value="patterns">Patterns</option><option value="photo">Your photo</option></select></label>
+            <select data-inside><option value="patterns">Patterns</option><option value="photo" data-needs-photo>Your photo</option></select></label>
           <details>
             <summary>Line opacity and blending</summary>
             <div class="stack">
@@ -222,16 +231,9 @@ const shapeGroups = [
               </div>
             </div>
           </details>
-          <h3 class="label" id="one-shape" tabindex="-1">One shape at a time</h3>
-          <div class="row pair">
-            <button type="button" class="btn" data-piece-add>Add a shape</button>
-            <button type="button" class="btn" data-own-add="canvas">Add your own</button>
           </div>
-          <input type="file" accept="image/svg+xml,image/png,image/webp,image/jpeg,.svg" multiple data-own-file hidden />
-          <p class="note">Your own can be an SVG or PNG: one solid graphic on a transparent or white background. It stays on this device.</p>
-          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
-          <p class="note" data-only="no-piece">Click a shape on the canvas to change or delete just that one.</p>
           <div class="stack" data-only="piece" hidden>
+            <button type="button" class="link start" data-piece-done>Done, back to the whole piece</button>
             <span class="label" id="piece-name" data-piece-name></span>
             <div class="chips" role="group" aria-labelledby="piece-name">
               {shapeIds.map((id) => <button type="button" class="chip" data-piece-to={id} aria-pressed="false">{silhouettes[id].label}</button>)}
@@ -239,6 +241,8 @@ const shapeGroups = [
             <div class="chips" role="group" aria-label="Your shapes" data-own-piece hidden></div>
             <label class="field"><span class="label">Its pattern</span>
               <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
+            <label class="field" data-tiny hidden><span class="label">Made of</span><select data-piece-tiny></select></label>
+            <button type="button" class="link start" data-piece-all>Use this pattern on every shape</button>
             <div class="row">
               <label class="color">Its color <input type="color" data-piece-color /></label>
               <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
@@ -250,11 +254,17 @@ const shapeGroups = [
               <button type="button" class="chip" data-piece-do="front">Bring to front</button>
             </div>
           </div>
+          <h3 class="label">Add to the canvas</h3>
+          <div class="row pair">
+            <button type="button" class="btn" data-piece-add>Add a shape</button>
+            <button type="button" class="btn" data-own-add="canvas">Add your own</button>
+          </div>
+          <input type="file" accept="image/svg+xml,image/png,image/webp,image/jpeg,.svg" multiple data-own-file hidden />
+          <p class="note">Your own can be an SVG or PNG: one solid graphic on a transparent or white background. It stays on this device.</p>
           <button type="button" class="link start" data-only="moved" hidden>Reset all shape changes</button>
         </div>
 
-        <div class="group" data-section="mood">
-          <h2 class="part">Mood and color</h2>
+        <div class="group" data-section="color" id="panel-color" role="tabpanel" aria-labelledby="tab-color" hidden>
           <label class="field"><span class="label">Mood</span>
             <select data-mood>
               <option value="any">Any mood</option>
@@ -263,17 +273,12 @@ const shapeGroups = [
             </select></label>
           <p class="note">Now: <span data-mood-now></span></p>
           <label class="field"><span class="label">Colors from</span>
-            <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-          <div data-only="photo" hidden>
-            <label class="dial"><span>Photo's effect on the lines <small data-out="photoAmount" aria-hidden="true"></small></span>
-              <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
-          </div>
+            <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id} data-needs-photo={id !== 'palette'}>{label}</option>)}</select></label>
           <label class="dial"><span>Gradient in the lines <small data-out="gradient" aria-hidden="true"></small></span>
             <input type="range" min="0" max="1" step="0.01" data-dial="gradient" /></label>
         </div>
 
-        <div class="group" data-section="finish">
-          <h2 class="part">Finish</h2>
+        <div class="group" data-section="finish" id="panel-finish" role="tabpanel" aria-labelledby="tab-finish" hidden>
           <label class="dial"><span>Grain <small data-out="texture" aria-hidden="true"></small></span>
             <input type="range" min="0" max="1" step="0.01" data-dial="texture" /></label>
           <label class="field"><span class="label">Border</span>
@@ -384,7 +389,6 @@ const shapeGroups = [
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--border); }
   .part { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--text); }
-  h3.label:focus { outline: none; }
   h3.label { margin-top: 8px; padding-top: 16px; border-top: 1px dashed var(--border); }
   .group:first-child { padding-top: 0; border-top: 0; }
   details { min-width: 0; }
@@ -402,8 +406,19 @@ const shapeGroups = [
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .row, .locks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .pair .btn { flex: 1; }
+  .tabs { display: flex; margin-top: 4px; border-bottom: 1px solid var(--border); }
+  .tabs button {
+    flex: 1 1 auto; min-height: 40px; padding: 0 3px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
+    background: none; font-family: var(--font-body); font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer;
+  }
+  .tabs button:hover { color: var(--text); }
+  .tabs [aria-selected='true'] { border-color: var(--accent-text); color: var(--accent-text); }
+  .group[role='tabpanel'] { padding-top: 16px; border-top: 0; }
+  .panel > .group:first-child { padding-bottom: 0; }
   .chips :global(.own) { display: inline-flex; gap: 2px; max-width: 100%; }
   .chips :global(.own > :last-child) { padding: 0 11px; }
+  .note .link { padding: 0; }
+  .note:empty { display: none; }
   .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
   .field { display: grid; gap: 6px; }
 

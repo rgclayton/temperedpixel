@@ -21,6 +21,8 @@ export interface Host {
   brush: () => { on: Stroke['on']; back: boolean; size: number };
   selected: () => number | null;
   select: (i: number | null) => void;
+  /** The page itself was clicked, not a shape */
+  empty: () => void;
   remove: () => void;
   say: (text: string) => void;
 }
@@ -124,7 +126,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     const i = grip ? host.selected() : hit(now.plan, sx * art.w, sy * art.h);
     host.select(i);
     place();
-    if (i === null) return;
+    if (i === null) { host.empty(); return; }
     const f = frameOf(now.plan, host.recipe(), i), size = toPieces(host.recipe())[i].size;
     const away = (x: number, y: number) => [x * art.w - f.x, y * art.h - f.y], [ax, ay] = away(sx, sy);
     const change: Move = { about: [f.x, f.y], dx: 0, dy: 0, scale: 1, turn: 0 };

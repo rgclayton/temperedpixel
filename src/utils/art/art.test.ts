@@ -4,7 +4,7 @@ import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
 import { addPiece, changePiece, movePiece } from './edit';
 import { backingOf, maskOf, trace } from './own';
-import { patternIds, patterns } from './patterns';
+import { patternIds, patterns, tinyFrom } from './patterns';
 import { readPhoto } from './photo';
 import { plan, toPieces } from './plan';
 import { withDpi } from './png';
@@ -58,9 +58,10 @@ it.each(patternIds)('%s fills a ring without spilling out of it', (id) => {
     const d = Math.hypot((i % size) - 100, Math.floor(i / size) - 100);
     opacity[i] = d < 90 && d > 40 ? 255 : 0;
   }
-  const marks = patterns[id].draw(fieldFrom(opacity, size, size), { seed: 'ring', gap: 5, chaos: 0.5 });
+  const disc = Uint8Array.from({ length: 96 * 96 }, (_, i) => (Math.hypot((i % 96) - 48, Math.floor(i / 96) - 48) < 40 ? 255 : 0));
+  const marks = patterns[id].draw(fieldFrom(opacity, size, size), { seed: 'ring', gap: 5, chaos: 0.5 }, [tinyFrom('circle', fieldFrom(disc, 96, 96))]);
   const points = marks.flatMap((m) => (m.kind === 'line' ? m.pts : [[m.x, m.y]]));
-  expect(points.length).toBeGreaterThan(100);
+  expect(points.length).toBeGreaterThan(id === 'tiny' ? 50 : 100);
   const outside = points.filter(([x, y]) => { const d = Math.hypot(x - 100, y - 100); return d > 93 || d < 37; });
   // Beads scatter a few strays on purpose
   expect(outside.length / points.length).toBeLessThan(id === 'beads' ? 0.05 : 0.001);
@@ -236,5 +237,28 @@ describe('uploaded shapes', () => {
     const broken = parseRecipe(file.replace('M100 0L', 'M100 0<script>L'))!;
     expect(broken.shapes).toEqual(['skull']);
     expect(plan(broken).art.groups.every((g) => shapeIds.includes(g.shape))).toBe(true);
+  });
+});
+
+describe('tiny shapes', () => {
+  const tiny = (set: object) => plan({ ...make('hero'), patterns: ['tiny'], ...set }).art.groups[0].options.tiny!;
+
+  it('stays out of older recipes, so their art never changes', () => {
+    const { tinyToo, ...older } = make('group');
+    const opened = parseRecipe(JSON.stringify(older))!;
+    const drawn = Array.from({ length: 30 }, (_, i) => plan({ ...opened, seeds: { ...opened.seeds, shapes: String(i) } }));
+    expect(drawn.flatMap((p) => p.art.groups.map((g) => g.pattern))).not.toContain('tiny');
+  });
+
+  it('builds a shape from the others that were picked, or itself when alone', () => {
+    const { art } = plan({ ...make('hero'), patterns: ['tiny'], shapes: ['skull', 'moth'] });
+    expect([art.groups[0].shape, ...art.groups[0].options.tiny!].sort()).toEqual(['moth', 'skull']);
+    expect(tiny({ shapes: ['dagger'] })).toEqual(['dagger']);
+  });
+
+  it('keeps an uploaded tiny shape in the recipe file', () => {
+    const id = addOwn({ label: 'Bit', path: 'M0 0L90 0L45 80Z' })!, base = changePiece(make('hero'), 0, { pattern: 'tiny', tiny: id });
+    expect(JSON.parse(recipeText(base)).own).toHaveLength(1);
+    expect(parseRecipe(recipeText(base))!.pieces![0].tiny).toBe(id);
   });
 });

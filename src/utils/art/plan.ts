@@ -1,5 +1,5 @@
 import { adjust, hexToLab, labToHex, mix } from './color';
-import { patternIds, type PatternId, type PatternOptions } from './patterns';
+import { firstPatterns, patternIds, type PatternId, type PatternOptions } from './patterns';
 import type { Mix } from './layers';
 import type { Backdrop, Ground, Look, Piece, Recipe } from './recipe';
 import { clamp, lerp, pick, range, rng, shuffle, type Rng } from './rng';
@@ -56,14 +56,19 @@ export function plan(recipe: Recipe): Plan {
   const lead = pick(cast, flash.length && cast() < 0.8 ? flash : shapes);
   const others = shuffle(cast, shapes.filter((id) => id !== lead)).slice(0, 3);
   const fits = (ids: PatternId[]) => ids.filter((id) => recipe.look !== 'lines' || id !== 'beads');
-  const picked = fits(recipe.patterns), pool = shuffle(cast, picked.length ? picked : fits(patternIds));
+  const picked = fits(recipe.patterns), pool = shuffle(cast, picked.length ? picked : fits(recipe.tinyToo ? [...patternIds, 'tiny'] : firstPatterns));
   const base = lerp(6.6, 3.7, density);
 
   const groups = places.map(({ size, spots, id: i, ...own }): Group => {
-    const pattern = recipe.look === 'beads' ? 'beads' : own.pattern && fits([own.pattern]).length ? own.pattern : pool[i % pool.length];
+    const dealt = pool[i % pool.length], wanted = own.pattern && fits([own.pattern]).length ? own.pattern : dealt;
+    const pattern = recipe.look === 'beads' && wanted !== 'tiny' ? 'beads' : wanted;
+    const shape = own.shape ?? (i === 0 || !others.length ? lead : others[(i - 1) % others.length]);
     return {
-      shape: own.shape ?? (i === 0 || !others.length ? lead : others[(i - 1) % others.length]), pattern, size, spots,
-      options: { seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1) },
+      shape, pattern, size, spots,
+      options: {
+        seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1),
+        ...(pattern === 'tiny' ? { tiny: tinyFor(own.tiny, recipe.shapes, shape, rng(`${seeds.shapes}:${i}:tiny`)) } : {}),
+      },
     };
   });
   const { bg, glow } = backgroundOf(recipe);
@@ -76,6 +81,14 @@ export function plan(recipe: Recipe): Plan {
     backdropStrength: recipe.backdropStrength,
     stacked: recipe.pieces !== null,
   };
+}
+
+/** Bold shapes that still read when they're very small */
+const smallShapes: ShapeId[] = ['skull', 'eye', 'moth', 'heart', 'mushroom', 'bolt', 'star', 'moon', 'hand', 'circle', 'triangle'];
+function tinyFor(own: Piece['tiny'], picked: ShapeId[], shape: ShapeId, r: Rng): ShapeId[] {
+  const deck = shuffle(r, picked.length ? picked : smallShapes), rest = deck.filter((id) => id !== shape);
+  if (own && own !== 'mix') return [own];
+  return own === 'mix' ? deck.slice(0, 4) : [rest[0] ?? shape];
 }
 
 export const growth = (scale: number) => lerp(0.75, 1.15, scale);
@@ -96,7 +109,7 @@ export function toPieces(recipe: Recipe): Piece[] {
 }
 
 type Place = { size: number; spots: Spot[] };
-type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'color'>;
+type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'tiny' | 'color'>;
 
 function arrange(recipe: Recipe, r: Rng, w: number, h: number): Place[] {
   const { chaos } = recipe, short = Math.min(w, h), grow = growth(recipe.scale);

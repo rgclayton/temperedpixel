@@ -49,6 +49,8 @@ export interface Piece {
   spots: [number, number, number][];
   shape?: ShapeId;
   pattern?: PatternId;
+  /** What Tiny shapes is made of. Left out, it's picked at random. */
+  tiny?: ShapeId | 'mix';
   color?: string;
 }
 
@@ -72,6 +74,8 @@ export interface Recipe extends Mix {
   /** Empty means any */
   shapes: ShapeId[];
   patterns: PatternId[];
+  /** Tiny shapes is in the deck when any pattern goes. Off in recipes from before it existed. */
+  tinyToo: boolean;
   density: number;
   scale: number;
   chaos: number;
@@ -100,7 +104,7 @@ export function firstRecipe(r: Rng = Math.random): Recipe {
   const base: Recipe = {
     version: 2, look: 'beads', layout: 'hero', ground: { kind: 'mood', angle: 90 }, backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
     seeds: { layout: seed(r), color: seed(r), shapes: seed(r) },
-    palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [],
+    palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [], tinyToo: true,
     density: 0.6, scale: 0.5, chaos: 0.4, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
     anchor: [0.5, 0.5], pieces: null, ...plainMix(),
   };
@@ -151,6 +155,7 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.seeds.shapes = seed(r);
     next.shapes = wishes.shapes ?? now.shapes;
     next.patterns = wishes.patterns ?? now.patterns;
+    next.tinyToo = true;
   }
   return next;
 }
@@ -186,7 +191,7 @@ export function paletteFor(mood: MoodId, source: Source, photo: PhotoTraits | nu
 
 /** Uploaded shapes the recipe uses. Keep this order: it feeds the random picks. */
 export const ownIn = (recipe: Recipe): ShapeId[] =>
-  [...new Set([...recipe.shapes, ...(recipe.pieces ?? []).flatMap((p) => p.shape ?? [])])].filter((id) => !shapeIds.includes(id));
+  [...new Set([...recipe.shapes, ...(recipe.pieces ?? []).flatMap((p) => p.shape ?? []), ...(recipe.pieces ?? []).flatMap((p) => (p.tiny && p.tiny !== 'mix' ? p.tiny : []))])].filter((id) => !shapeIds.includes(id));
 
 /** The recipe as a file, with the outlines of any uploaded shapes. */
 export function recipeText(recipe: Recipe): string {
@@ -220,7 +225,7 @@ export function parseRecipe(text: string): Recipe | null {
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
     spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
-    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
+    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
   const ground: Ground = {
@@ -231,7 +236,7 @@ export function parseRecipe(text: string): Recipe | null {
     version: 2, look: raw.look, layout: raw.layout, ground, backdrop: raw.backdrop, backdropStrength: num(raw.backdropStrength, 0, 1, 0.5), mood: raw.mood, ...size,
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
-    ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns),
+    ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns), tinyToo: raw.tinyToo === true,
     density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5),
     symmetry: Math.round(num(raw.symmetry, 3, 12, 8)), gradient: num(raw.gradient, 0, 1, 0.7),
     texture: num(raw.texture, 0, 1, 0.3), photoAmount: num(raw.photoAmount, 0, 1, 0.6), stop: num(raw.stop, 0, 1, 1),

@@ -3,7 +3,7 @@ import { addPiece, changePiece, startEditor, type Tool } from './edit';
 import { plainMix, type Stroke, type Style } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
-import { patternIds } from './patterns';
+import { patternIds, patterns } from './patterns';
 import { describePhoto, readPhoto, type PhotoTraits } from './photo';
 import { isSvg, readShape } from './own';
 import { backgroundOf, plan, toPieces, type Plan } from './plan';
@@ -243,6 +243,47 @@ export function startLab(root: HTMLElement) {
 
   /* ---------- Controls ---------- */
 
+  type Tab = 'shapes' | 'background' | 'photo' | 'color' | 'finish';
+  const tabs = all<HTMLButtonElement>('[data-tab]');
+  const panel = $('.panel');
+  let pressing = false, revealing = false;
+  /** Scroll back to the start of the open tab when the pinned tabs cover it */
+  function reveal() {
+    revealing = pressing;
+    // Scrolling mid-drag would move the canvas under the pointer
+    if (pressing) return;
+    const section = $('[data-section]:not([hidden])');
+    const gap = section.getBoundingClientRect().top - tabs[0].parentElement!.getBoundingClientRect().bottom;
+    if (gap < -1) scrollBy({ top: gap, behavior: 'instant' });
+  }
+  addEventListener('pointerdown', () => { pressing = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { pressing = false; if (revealing) reveal(); });
+  function openTab(id: Tab) {
+    const changed = $(`[data-section="${id}"]`).hidden;
+    if (changed) panel.style.minHeight = '';
+    for (const tab of tabs) {
+      const on = tab.dataset.tab === id;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      $(`[data-section="${tab.dataset.tab}"]`).hidden = !on;
+    }
+    if (changed) reveal();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => openTab(tab.dataset.tab as Tab));
+    tab.addEventListener('keydown', (e) => {
+      const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      openTab(next.dataset.tab as Tab);
+      next.focus();
+    });
+  });
+
+  /** Patterns a look can show */
+  const allowed = (look: string, id: string) => (look === 'beads' ? id === 'beads' || id === 'tiny' : look !== 'lines' || id !== 'beads');
+
   function syncControls() {
     for (const input of all<HTMLInputElement>('[data-dial]')) {
       const value = recipe[input.dataset.dial as 'density'];
@@ -269,8 +310,7 @@ export function startLab(root: HTMLElement) {
     $('[data-only="kaleidoscope"]').hidden = recipe.layout !== 'kaleidoscope';
     const count = (n: number, word: string) => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : `any ${word === 'shape' && mine.length ? 'built-in ' : ''}${word}`);
     $('[data-pool-now]').textContent = `Now: ${count(pool.shapes.length, 'shape')}, ${count(pool.patterns.length, 'pattern')}.`;
-    $('[data-only="patterns"]').hidden = lookSel.value === 'beads';
-    $('[data-pick="patterns"][data-id="beads"]').hidden = lookSel.value === 'lines';
+    for (const chip of all('[data-pick="patterns"]')) chip.hidden = !allowed(lookSel.value, chip.dataset.id!);
     syncLayers();
     syncPiece();
     $('[data-mood-now]').textContent = moods[recipe.mood].label;
@@ -287,7 +327,11 @@ export function startLab(root: HTMLElement) {
     photoNote.textContent = photo
       ? `${photo.name} reads as ${moods[moodForPhoto(photo.traits)].label.toLowerCase()}: ${describePhoto(photo.traits)}.`
       : recipe.photo ? `This piece used ${recipe.photo.name}. Add it again to complete the picture.`
-      : 'Builds a new piece from its colors, light and mood. To keep this piece, pick Your photo under Fill, Fill shapes with, or Colors from. Photos stay on this device.';
+      : 'A new piece takes its colors, light and mood from the photo. The other choices keep the piece you have. Photos stay on this device.';
+    if (photos[layer] && layer) photoNote.textContent = `${photos[1]!.name} blends with your first photo.`;
+    else if (recipe.photo2 && !photos[1]) photoNote.textContent += ` This piece also used ${recipe.photo2.name}.`;
+    $('[data-photo-pick]').textContent = photo ? 'Swap photo' : 'Choose a photo';
+    for (const o of root.querySelectorAll<HTMLOptionElement>('[data-needs-photo]')) o.disabled = !photo;
   }
 
   /** Whether a loaded photo is used this way */
@@ -307,7 +351,7 @@ export function startLab(root: HTMLElement) {
     }
     const look = recipe.layers[layer], showing = photos.some((p, i) => p && recipe.layers[i].use !== 'guide');
     const when: Record<string, boolean> = {
-      photo: !!photos[0], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
+      photo: !!photos[0], 'no-photo': !photos[0], 'one-photo': !photos[1], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
       front: recipe.lines.front !== 'none', page: uses('page'), behind: uses('page'),
       'two-colors': recipe.ground.kind !== 'solid', angle: recipe.ground.kind === 'linear' && !uses('page'), 'own-ground': recipe.ownBackground,
       border: recipe.finish.border !== 'none', brush: tool === 'brush', signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
@@ -324,7 +368,6 @@ export function startLab(root: HTMLElement) {
     const { brushOn } = brushEls;
     for (const o of brushOn.options) o.disabled = o.value !== 'lines' && !(photos[o.value === 'photo' ? 0 : 1] && recipe.layers[o.value === 'photo' ? 0 : 1].use !== 'guide');
     if (brushOn.selectedOptions[0]?.disabled) brushOn.value = 'lines';
-    $('[data-photo-two]').textContent = photos[1] ? `Second photo: ${photos[1].name}` : recipe.photo2 ? `This piece also used ${recipe.photo2.name}.` : '';
     $('[data-photo-sharp]').textContent = sharpness();
     drawSign();
   }
@@ -347,7 +390,7 @@ export function startLab(root: HTMLElement) {
       names.set(shape, n);
       return new Option(`${silhouettes[shape].label}${n > 1 ? ` ${n}` : ''}${spots.length > 1 ? ` (ring of ${spots.length})` : ''}`, String(i));
     });
-    sel.replaceChildren(new Option('None', ''), ...options);
+    sel.replaceChildren(new Option('Whole piece', ''), ...options);
     if (selected !== null && !art.groups[selected]) selected = null;
     sel.value = selected === null ? '' : String(selected);
     $('[data-only="piece"]').hidden = $('[data-piece-jump]').hidden = selected === null;
@@ -360,8 +403,14 @@ export function startLab(root: HTMLElement) {
     $('[data-piece-name]').textContent = `Change ${options[selected].text} to`;
     const pattern = $<HTMLSelectElement>('[data-piece-pattern]');
     pattern.value = group.pattern;
-    pattern.disabled = recipe.look === 'beads';
-    pattern.querySelector<HTMLOptionElement>('[value="beads"]')!.disabled = recipe.look === 'lines';
+    for (const o of pattern.options) o.disabled = !allowed(recipe.look, o.value);
+    const { tiny } = group.options, made = $<HTMLSelectElement>('[data-piece-tiny]');
+    $('[data-tiny]').hidden = !tiny;
+    if (tiny) {
+      made.replaceChildren(new Option('A mix', 'mix'), ...[...new Set([...mine, ...tiny.filter((id) => !shapeIds.includes(id)), ...shapeIds])].map((id) => new Option(silhouettes[id].label, id)));
+      made.value = own?.tiny === 'mix' ? 'mix' : tiny[0];
+    }
+    $('[data-piece-all]').hidden = art.groups.length < 2;
     $<HTMLInputElement>('[data-piece-color]').value = own?.color ?? colors.inks[0];
     $('[data-piece-plain]').hidden = !own?.color;
     $<HTMLButtonElement>('[data-piece-do="copy"]').disabled = art.groups.length >= MAX_PIECES;
@@ -462,11 +511,12 @@ export function startLab(root: HTMLElement) {
 
   const accept = (next: Recipe) => { recipe = next; tweak(); };
   $('[data-piece-jump]').addEventListener('click', () => {
-    const title = $('#one-shape'), header = $('[data-surprise]').closest<HTMLElement>('.group')!;
+    const title = $('[data-piece]'), header = $('[data-surprise]').closest<HTMLElement>('.group')!;
     // Clear the site header, plus the Surprise me block when it's pinned
     const top = getComputedStyle(header).position === 'sticky' ? 66 + header.offsetHeight : 80;
+    openTab('shapes');
     title.focus({ preventScroll: true });
-    scrollTo({ top: scrollY + title.getBoundingClientRect().top - top, behavior: calm() ? 'instant' : 'smooth' });
+    scrollTo({ top: scrollY + title.parentElement!.getBoundingClientRect().top - top, behavior: calm() ? 'instant' : 'smooth' });
   });
   $('[data-piece]').addEventListener('change', (e) => {
     const { value } = e.target as HTMLSelectElement;
@@ -495,6 +545,13 @@ export function startLab(root: HTMLElement) {
     say(`${name} deleted. Undo brings it back.`);
   }
   $('[data-piece-pattern]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { pattern: (e.target as HTMLSelectElement).value as Recipe['patterns'][number] })));
+  $('[data-piece-tiny]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { tiny: (e.target as HTMLSelectElement).value as ShapeId | 'mix' })));
+  $('[data-piece-all]').addEventListener('click', () => {
+    const { pattern, options } = plan(recipe).art.groups[selected!], own = toPieces(recipe)[selected!];
+    accept({ ...recipe, pieces: toPieces(recipe).map((p) => ({ ...p, pattern, ...(options.tiny ? { tiny: own.tiny ?? options.tiny[0] } : {}) })) });
+    say(`Every shape now uses ${patterns[pattern].label.toLowerCase()}.`);
+  });
+  $('[data-piece-done]').addEventListener('click', () => { selected = null; syncControls(); $('[data-piece]').focus({ preventScroll: true }); });
   $('[data-piece-color]').addEventListener('input', (e) => accept(changePiece(recipe, selected!, { color: (e.target as HTMLInputElement).value })));
   $('[data-piece-plain]').addEventListener('click', () => { accept(changePiece(recipe, selected!, { color: undefined })); $('[data-piece-color]').focus(); });
   for (const btn of all('[data-piece-do]')) btn.addEventListener('click', () => {
@@ -599,7 +656,6 @@ export function startLab(root: HTMLElement) {
     recolor();
   });
   sourceSel.addEventListener('change', () => {
-    if (!photos[0] && sourceSel.value !== 'palette') { pickPhoto(sourceSel.value as Recipe['source']); return; }
     recipe.source = sourceSel.value as Recipe['source'];
     if (recipe.source !== 'palette') recipe.photoAmount ||= 0.6;
     recolor();
@@ -674,13 +730,13 @@ export function startLab(root: HTMLElement) {
     recipe = { ...recipe, layers: recipe.layers.map((l) => (l.use === use ? { ...l, use: 'guide' } : l)) as Recipe['layers'] };
   }
   fillSel.addEventListener('change', () => {
-    if (fillSel.value === 'photo') { if (photos[0]) place('page'); else pickPhoto('page'); return; }
+    if (fillSel.value === 'photo') { place('page'); return; }
     lift('page');
     recipe.ground = { ...recipe.ground, kind: fillSel.value as Recipe['ground']['kind'] };
     tweak();
   });
   insideSel.addEventListener('change', () => {
-    if (insideSel.value === 'photo') { if (photos[0]) place('shape'); else pickPhoto('shape'); return; }
+    if (insideSel.value === 'photo') { place('shape'); return; }
     lift('shape');
     tweak();
   });
@@ -691,14 +747,12 @@ export function startLab(root: HTMLElement) {
     fillSel.focus();
   });
 
-  /** Where a new photo goes. Without one, it starts a new piece. */
-  type Aim = 'page' | 'shape' | Recipe['source'] | null;
+  /** Where a new photo goes. "swap" takes over the old one's place; null starts a new piece. */
+  type Aim = 'page' | 'shape' | 'guide' | 'swap' | null;
   let adding: 0 | 1 = 0, aim: Aim = null;
-  function pickPhoto(to: Aim) {
-    adding = 0;
+  function pickPhoto(to: Aim, slot: 0 | 1 = 0) {
+    adding = slot;
     aim = to;
-    // The menu goes back to its old value in case no photo is chosen
-    syncControls();
     photoInput.click();
   }
   async function addPhoto(file: File, slot: 0 | 1 = 0, to: Aim = null) {
@@ -729,10 +783,18 @@ export function startLab(root: HTMLElement) {
       tweak();
       return;
     }
+    openTab('photo');
+    panel.style.minHeight = '';
     const replacing = !!photos[0];
     photos = slot ? [photos[0], added] : [added, photos[1]];
     recipe = { ...recipe, [ref]: { name: file.name, spots: traits.spots }, strokes: recipe.strokes.filter((s) => s.on !== ref) };
     layer = slot;
+    if (to === 'swap') {
+      recipe.layers = recipe.layers.map((l, i) => (i === slot ? { ...l, x: 0, y: 0, zoom: 1 } : l)) as Recipe['layers'];
+      say(`Swapped in ${file.name}. Your other settings stay the same.`);
+      if (!slot && recipe.source !== 'palette' && !locks().color) recolor(); else tweak();
+      return;
+    }
     if (slot) {
       // The first photo has to be on the page for the two to blend
       const [first] = recipe.layers;
@@ -751,7 +813,7 @@ export function startLab(root: HTMLElement) {
         say(to === 'page' ? `${file.name} is the background. If the art hides too much of it, lower Pattern strength or Line opacity.` : `${file.name} fills the shapes.${showInside()}`);
         tweak();
       } else {
-        recipe.source = to;
+        recipe.source = 'photo';
         recipe.photoAmount ||= 0.6;
         say(`Colors now come from ${file.name}.`);
         recolor();
@@ -770,10 +832,18 @@ export function startLab(root: HTMLElement) {
     photoInput.value = '';
     if (file) void addPhoto(file, photos[0] ? adding : 0, aim);
   });
-  $('[data-photo-pick]').addEventListener('click', () => pickPhoto(null));
-  $('[data-photo-pick2]').addEventListener('click', () => { adding = 1; aim = null; photoInput.click(); });
+  const photoFor = $<HTMLSelectElement>('[data-photo-for]');
+  $('[data-photo-pick]').addEventListener('click', () => {
+    if (photos[0]) pickPhoto('swap', layer);
+    else pickPhoto(photoFor.value === 'new' ? null : (photoFor.value as Aim));
+  });
+  $('[data-photo-pick2]').addEventListener('click', () => pickPhoto(null, 1));
+  $('[data-to-photo]').addEventListener('click', () => { openTab('photo'); $('[data-photo-pick]').focus({ preventScroll: true }); });
   $('[data-photo-clear]').addEventListener('click', () => {
-    const plain = plainMix(), gone = layer;
+    const plain = plainMix(), gone = layer, pick = $('[data-photo-pick]');
+    const before = pick.getBoundingClientRect().top;
+    // Keep the page as tall as it was, so the button stays under the pointer
+    panel.style.minHeight = `${panel.offsetHeight}px`;
     const strokes = recipe.strokes.filter((s) => s.on !== (gone ? 'photo2' : 'photo'));
     say('Photo removed.');
     if (photos[1]) {
@@ -791,7 +861,8 @@ export function startLab(root: HTMLElement) {
       moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = true;
       recolor();
     }
-    $('[data-photo-pick]').focus();
+    pick.focus({ preventScroll: true });
+    scrollBy({ top: pick.getBoundingClientRect().top - before, behavior: 'instant' });
   });
   for (const btn of all('[data-layer]')) btn.addEventListener('click', () => { layer = Number(btn.dataset.layer) as 0 | 1; syncControls(); });
   styleSel.addEventListener('change', () => {
@@ -823,16 +894,20 @@ export function startLab(root: HTMLElement) {
     brush: () => ({ on: brushEls.brushOn.value as Stroke['on'], back: brushEls.brushMode.value === 'back', size: Number(brushEls.brushSize.value) }),
     selected: () => selected,
     select: (i) => {
+      if (i !== null) openTab('shapes');
       if (i === selected && tool !== 'view') return;
+      const swapped = (selected === null) !== (i === null);
       selected = i;
       if (tool === 'view') { tool = 'shapes'; syncControls(); } else syncPiece();
+      if (swapped) reveal();
     },
+    empty: () => openTab('background'),
     remove: removeSelected,
     say,
   });
   const hints: Record<Tool, string> = {
     view: '', shapes: 'Click a shape to select it, then drag to move. The corner resizes and the top dot turns.',
-    photo: 'Drag to move the photo. Zoom is in the Background section, under Adjust photo.', brush: 'Paint over the picture to fade it away.',
+    photo: 'Drag to move the photo. Zoom is under Photo.', brush: 'Paint over the picture to fade it away.',
   };
   for (const btn of all('[data-tool]')) btn.addEventListener('click', () => {
     tool = tool === btn.dataset.tool ? 'view' : (btn.dataset.tool as Tool);
@@ -840,6 +915,7 @@ export function startLab(root: HTMLElement) {
       const id = recipe.layers[layer].use !== 'guide' && layer ? 'photo2' : 'photo';
       if (!brushEls.brushOn.querySelector<HTMLOptionElement>(`[value="${id}"]`)!.disabled) brushEls.brushOn.value = id;
     }
+    if (tool === 'photo') openTab('photo');
     syncControls();
     say(hints[tool]);
   });
@@ -935,6 +1011,14 @@ export function startLab(root: HTMLElement) {
       anything();
       styleSel.value = 'fade';
       pickPhoto(null);
+    },
+    tiny() {
+      anything();
+      pool = { shapes: ['skull', 'moth'], patterns: ['tiny'] };
+      lookSel.value = 'lines'; layoutSel.value = 'hero';
+      surprise({ density: 0.7, scale: 0.8, chaos: 0.35 });
+      openTab('shapes');
+      say('A big shape made of tiny ones. Click it, then change Made of to try something else.');
     },
     shape() { pickShape('new'); },
     recolor() {

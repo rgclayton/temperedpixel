@@ -136,6 +136,39 @@ export function fillSilhouette(ctx: CanvasRenderingContext2D, id: ShapeId, size:
   ctx.restore();
 }
 
+const paths = new Map<ShapeId, [Path2D, Path2D | null]>();
+/** `fillSilhouette` for drawing thousands of small copies: the outlines are kept, not rebuilt. */
+export function stampSilhouette(ctx: CanvasRenderingContext2D, id: ShapeId, size: number) {
+  const { path, box, antlers } = silhouettes[id], k = (size * 2) / Math.max(box[2] - box[0], box[3] - box[1]);
+  let kept = paths.get(id);
+  if (!kept) {
+    const horns = antlers ? new Path2D() : null;
+    if (horns) for (const [x, y, width, curves] of branches) for (const side of [1, -1]) {
+      let from = [x, y], step = 0;
+      for (const c of curves) {
+        for (let t = 0; t < 1; t += 0.1) {
+          const v = 1 - t, at = (i: number) => v ** 3 * from[i] + 3 * v * v * t * c[i] + 3 * v * t * t * c[i + 2] + t ** 3 * c[i + 4];
+          const X = (at(0) - 100) * side, Y = at(1) - 100, reach = (width / 2) * (1 - (0.75 * step++) / (curves.length * 10));
+          horns.moveTo(X + reach, Y);
+          horns.arc(X, Y, reach, 0, Math.PI * 2);
+        }
+        from = [c[4], c[5]];
+      }
+    }
+    paths.set(id, (kept = [new Path2D(path), horns]));
+  }
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2);
+  ctx.fill(kept[0], 'evenodd');
+  if (antlers) {
+    ctx.translate(100, 100 + antlers[1]);
+    ctx.scale(antlers[0], antlers[0]);
+    ctx.fill(kept[1]!);
+  }
+  ctx.restore();
+}
+
 export function halfExtent(id: ShapeId, size: number): [number, number] {
   const [x0, y0, x1, y1] = silhouettes[id].box, k = size / Math.max(x1 - x0, y1 - y0);
   return [(x1 - x0) * k, (y1 - y0) * k];

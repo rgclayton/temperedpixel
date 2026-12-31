@@ -3,10 +3,10 @@ import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './colo
 import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
 import { fieldFrom, noise, type Field } from './field';
 import type { PhotoLook, Stroke } from './layers';
-import { patterns, type Bead, type Mark } from './patterns';
+import { patterns, TINY, tinyFrom, type Bead, type Mark, type Tiny } from './patterns';
 import { readable, type Art, type Colors, type Plan } from './plan';
 import { lerp, pick, rng } from './rng';
-import { fillSilhouette, halfExtent } from './silhouettes';
+import { fillSilhouette, halfExtent, stampSilhouette, type ShapeId } from './silhouettes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -45,17 +45,26 @@ function maskField(w: number, h: number, draw: (ctx: Ctx) => void): Field {
 }
 
 const PAD = 8;
+const shapeField = (shape: ShapeId, size: number) => {
+  const [hw, hh] = halfExtent(shape, size);
+  return maskField((hw + PAD) * 2, (hh + PAD) * 2, (ctx) => {
+    ctx.translate(hw + PAD, hh + PAD);
+    fillSilhouette(ctx, shape, size);
+  });
+};
+const small = new Map<ShapeId, Tiny>();
+function tinyOf(shape: ShapeId): Tiny {
+  let found = small.get(shape);
+  if (!found) small.set(shape, (found = tinyFrom(shape, shapeField(shape, TINY))));
+  return found;
+}
 
 /** Work out every mark. Calls `rest` between shapes so the page can respond; stops if it returns false. */
 export async function makeMarks(art: Art, rest: () => Promise<boolean>): Promise<Marks | null> {
   const groups: Drawn[] = [];
   for (const { shape, pattern, size, options } of art.groups) {
-    const [hw, hh] = halfExtent(shape, size);
-    const field = maskField((hw + PAD) * 2, (hh + PAD) * 2, (ctx) => {
-      ctx.translate(hw + PAD, hh + PAD);
-      fillSilhouette(ctx, shape, size);
-    });
-    groups.push({ field, marks: patterns[pattern].draw(field, options) });
+    const field = shapeField(shape, size);
+    groups.push({ field, marks: patterns[pattern].draw(field, options, (options.tiny ?? []).map(tinyOf)) });
     if (!(await rest())) return null;
   }
   const { kind, options } = art.backdrop;
@@ -277,6 +286,24 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
             c = blend(c.map((v) => v * lerp(1, 0.7 + 0.6 * brightness(p), amount - tint)) as Rgb, vivid(p), tint * hueIn(p));
           }
           bead(ctx, mark, x, y, cos, sin, c);
+          return;
+        }
+        if (mark.kind === 'stamp') {
+          const [x, y] = move(mark.x, mark.y), t = colorAt(x, y, mark.x, mark.y)[2];
+          // Neighbors differ a little, so each one stands out
+          let c = tone(Math.max(0, Math.min(1, t + ((i * 0.618) % 1 - 0.5) * 0.22))), size = mark.size;
+          if (read) {
+            const p = read(x, y), b = brightness(p), onPale = hexToLab(fill ?? ground)[0] > 0.6;
+            c = blend(c, toRgb(readable(hexOf(vivid(p)), fill ?? ground)), tint * 0.75 * hueIn(p));
+            // Like a halftone: the photo's light and dark set the size
+            size *= lerp(1, onPale ? 1.05 - 0.6 * b : 0.45 + 0.6 * b, amount);
+          }
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(spot.rot + mark.rot);
+          ctx.fillStyle = css(fill ? c : clear(c, x, y));
+          stampSilhouette(ctx, mark.shape, size);
+          ctx.restore();
           return;
         }
         const [lx, ly] = mark.kind === 'line' ? mark.pts[mark.pts.length >> 1] : [mark.x, mark.y];

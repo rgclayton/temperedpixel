@@ -1,5 +1,6 @@
 import { noise, type Field } from './field';
 import { clamp, lerp, rng, type Rng } from './rng';
+import type { ShapeId } from './silhouettes';
 
 const TAU = Math.PI * 2;
 type Point = [number, number];
@@ -8,9 +9,11 @@ export interface Line { kind: 'line'; pts: Point[]; width: number }
 export interface Circle { kind: 'circle'; x: number; y: number; r: number; width: number }
 /** `n` is the surface direction, so light can come from the same side however the shape is turned. */
 export interface Bead { kind: 'bead'; x: number; y: number; r: number; n: [number, number, number]; shade: number }
-export type Mark = Line | Circle | Bead;
+/** A small copy of a shape. `size` is half its longest side. */
+export interface Stamp { kind: 'stamp'; shape: ShapeId; x: number; y: number; size: number; rot: number }
+export type Mark = Line | Circle | Bead | Stamp;
 
-export interface PatternOptions { seed: string; gap: number; chaos: number }
+export interface PatternOptions { seed: string; gap: number; chaos: number; /** What Tiny shapes is made of */ tiny?: ShapeId[] }
 
 export const patterns = {
   flow: { label: 'Flow lines', draw: (f: Field, o: PatternOptions) => flow(f, { ...o, wrap: 16, edge: 1.4, least: 10 }) },
@@ -23,9 +26,12 @@ export const patterns = {
   spiral: { label: 'Spiral', draw: spiral },
   weave: { label: 'Woven arcs', draw: weave },
   beads: { label: 'Fine beads', draw: beads },
-} satisfies Record<string, { label: string; draw: (f: Field, o: PatternOptions) => Mark[] }>;
+  tiny: { label: 'Tiny shapes', draw: tinyShapes },
+} satisfies Record<string, { label: string; draw: (f: Field, o: PatternOptions, tiny: Tiny[]) => Mark[] }>;
 export type PatternId = keyof typeof patterns;
 export const patternIds = Object.keys(patterns) as PatternId[];
+/** The deck for older recipes. Adding to it would change their art. */
+export const firstPatterns = patternIds.filter((id) => id !== 'tiny');
 
 const lines = (list: Point[][], width: number): Line[] => list.map((pts) => ({ kind: 'line', pts, width }));
 
@@ -408,6 +414,57 @@ function scatter(f: Field, from: Bead[], r: Rng) {
     if (f.at(c.x, c.y) > 14) continue;
     const [sx, sy] = f.slope(c.x, c.y), d = 12 + r() ** 2.5 * 120;
     out.push({ ...c, x: c.x - sx * d + (r() - 0.5) * 18, y: c.y - sy * d + (r() - 0.5) * 18, r: c.r * (0.35 + r() * 0.45), n: [0, 0, 1], shade: 1, z: 0 });
+  }
+  return out;
+}
+
+/** A small shape, ready to pack: its field drawn at `TINY` size, and points to test for a fit. */
+export interface Tiny { shape: ShapeId; field: Field; points: Point[] }
+export const TINY = 40;
+
+export function tinyFrom(shape: ShapeId, field: Field): Tiny {
+  const edge = isolines(field.w, field.h, field.at, [0.5], 1).flat(), every = Math.max(1, Math.floor(edge.length / 90));
+  const points = edge.filter((_, i) => i % every === 0);
+  for (let y = 0; y < field.h; y += 9) for (let x = 0; x < field.w; x += 9) if (field.at(x, y) > 0) points.push([x, y]);
+  return { shape, field, points: points.map(([x, y]) => [x - field.w / 2, y - field.h / 2]) };
+}
+
+/** Pack small shapes by their real outlines, biggest first, down to slivers that sharpen the edge. */
+function tinyShapes(f: Field, { seed, gap, chaos }: PatternOptions, tiny: Tiny[]): Mark[] {
+  const r = rng(seed), out: Stamp[] = [], step = 0.8, cols = Math.ceil(f.w / step) + 1, rows = Math.ceil(f.h / step) + 1;
+  const taken = new Uint8Array(cols * rows), inside: Point[] = [];
+  let deep = 0;
+  for (let y = 1; y < f.h; y += 2) for (let x = 1; x < f.w; x += 2) {
+    const s = f.at(x, y);
+    if (s > 1) inside.push([x, y]);
+    deep = Math.max(deep, s);
+  }
+  if (!inside.length || !tiny.length) return [];
+  const smallest = gap * 0.5, biggest = Math.max(smallest, Math.min(gap * 4.6, deep * 0.62)), room = gap * 0.17;
+  for (let size = biggest; size >= smallest; size *= 0.84) {
+    const k = size / TINY, late = 1 - (size - smallest) / (biggest - smallest || 1);
+    // Big ones leave space between them, so sizes stay mixed
+    const tries = Math.min(26000, (inside.length * 4 * lerp(1.6, 7, late)) / (size * size) * 9), most = (inside.length * 4 * 0.2) / (size * size * 2);
+    for (let t = 0, placed = 0; t < tries && placed < Math.max(3, most); t++) {
+      const spot = inside[Math.floor(r() * inside.length)], x = spot[0] + (r() - 0.5) * 2, y = spot[1] + (r() - 0.5) * 2;
+      const { shape, field, points } = tiny[Math.floor(r() * tiny.length)];
+      const rot = (r() - 0.5) * TAU * Math.min(1, chaos * 0.9 + late * 0.5), cos = Math.cos(rot) * k, sin = Math.sin(rot) * k;
+      const fits = points.every(([a, b]) => {
+        const u = x + a * cos - b * sin, v = y + a * sin + b * cos;
+        return u > 0 && v > 0 && u < f.w && v < f.h && f.at(u, v) > 0.3 && !taken[Math.round(v / step) * cols + Math.round(u / step)];
+      });
+      if (!fits) continue;
+      placed++;
+      out.push({ kind: 'stamp', shape, x, y, size, rot });
+      const reach = Math.hypot(field.w, field.h) / 2 * k + room, c = Math.cos(rot) / k, s = Math.sin(rot) / k;
+      for (let j = Math.max(0, Math.floor((y - reach) / step)); j <= Math.min(rows - 1, (y + reach) / step); j++) {
+        for (let i = Math.max(0, Math.floor((x - reach) / step)); i <= Math.min(cols - 1, (x + reach) / step); i++) {
+          const dx = i * step - x, dy = j * step - y, u = dx * c + dy * s + field.w / 2, v = dy * c - dx * s + field.h / 2;
+          if (u < 0 || v < 0 || u > field.w || v > field.h) continue;
+          if (field.at(u, v) * k > -room) taken[j * cols + i] = 1;
+        }
+      }
+    }
   }
   return out;
 }
