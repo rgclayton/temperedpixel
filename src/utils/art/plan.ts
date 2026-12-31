@@ -1,7 +1,7 @@
 import { adjust, hexToLab, labToHex, mix } from './color';
 import { patternIds, type PatternId, type PatternOptions } from './patterns';
 import type { Mix } from './layers';
-import type { Backdrop, Look, Piece, Recipe } from './recipe';
+import type { Backdrop, Ground, Look, Piece, Recipe } from './recipe';
 import { clamp, lerp, pick, range, rng, shuffle, type Rng } from './rng';
 import { flashShapes, shapeIds, type ShapeId } from './silhouettes';
 
@@ -25,6 +25,7 @@ export interface Art {
 export interface Colors {
   bg: [string, string];
   inks: string[];
+  ground: { kind: Ground['kind']; angle: number; seed: string; glow: string | null };
   seed: string;
   gradient: number;
   texture: number;
@@ -65,10 +66,11 @@ export function plan(recipe: Recipe): Plan {
       options: { seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1) },
     };
   });
+  const { bg, glow } = backgroundOf(recipe);
   return {
     look: recipe.look,
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
-    colors: { ...grounds(recipe), seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
+    colors: { bg, inks: recipe.palette.inks, ground: { kind: recipe.ground.kind, angle: recipe.ground.angle, seed: recipe.ground.seed ?? seeds.color, glow }, seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
       ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
     mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish },
     backdropStrength: recipe.backdropStrength,
@@ -156,15 +158,27 @@ function scatter(r: Rng, w: number, h: number, taken: { x: number; y: number; si
 }
 
 /** Fit the background to the look: beads glow on dark, line art needs clear dark or light paper. */
-function grounds({ look, palette, ownBackground }: Recipe): { bg: [string, string]; inks: string[] } {
-  if (ownBackground || look === 'cut') return palette;
-  const labs = palette.bg.map(hexToLab), light = (labs[0][0] + labs[1][0]) / 2;
-  const pale = look === 'lines' && light > 0.62;
-  const bg = labs.map(([, a, b], i) => {
-    const c = Math.hypot(a, b) || 1, k = Math.min(1, (pale ? 0.03 : 0.085) / c);
-    return labToHex([pale ? [0.93, 0.97][i] : [0.19, 0.31][i], a * k, b * k]);
-  }) as [string, string];
-  return { bg, inks: palette.inks };
+/** Background colors as they'll be painted. `pair` keeps the second color while only one shows. */
+export function backgroundOf({ look, palette, ownBackground, ground, seeds }: Recipe): { bg: [string, string]; pair: [string, string]; glow: string | null } {
+  const { kind } = ground;
+  let pair = palette.bg;
+  if (!ownBackground) {
+    if (look !== 'cut') {
+      const labs = palette.bg.map(hexToLab), light = (labs[0][0] + labs[1][0]) / 2;
+      const pale = look === 'lines' && light > 0.62;
+      pair = labs.map(([, a, b], i) => {
+        const c = Math.hypot(a, b) || 1, k = Math.min(1, (pale ? 0.03 : 0.085) / c);
+        return labToHex([pale ? [0.93, 0.97][i] : [0.19, 0.31][i], a * k, b * k]);
+      }) as [string, string];
+    }
+    // The usual pair is too close together to read as a gradient
+    if (kind === 'linear') pair = [pair[0], mix(pair[1], palette.inks[2], 0.5)];
+    if (kind === 'radial') pair = [mix(pair[1], palette.inks[2], 0.5), pair[0]];
+    if (kind === 'solid') pair = [mix(...pair, 0.5), pair[1]];
+  }
+  const auto = () => { const r = rng(`${seeds.color}:paint`); for (let i = 0; i < 4; i++) r(); return pick(r, palette.inks); };
+  const glow = kind !== 'mood' ? null : ground.glow !== undefined ? ground.glow : look === 'cut' ? auto() : null;
+  return { bg: kind === 'solid' ? [pair[0], pair[0]] : pair, pair, glow };
 }
 
 /** Push a color away from its background until it reads clearly. */

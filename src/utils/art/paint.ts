@@ -4,7 +4,7 @@ import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tin
 import { fieldFrom, noise, type Field } from './field';
 import type { PhotoLook, Stroke } from './layers';
 import { patterns, type Bead, type Mark } from './patterns';
-import { readable, type Art, type Plan } from './plan';
+import { readable, type Art, type Colors, type Plan } from './plan';
 import { lerp, pick, rng } from './rng';
 import { fillSilhouette, halfExtent } from './silhouettes';
 
@@ -127,13 +127,14 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   const dark = mix(all.reduce((a, b) => (light(a) < light(b) ? a : b)), '#120c1c', 0.55);
   const paper = mix(all.reduce((a, b) => (light(a) > light(b) ? a : b)), '#fff6e6', 0.6);
   const tints: Tints = { dark, paper, bg: colors.bg, inks: colors.inks };
-  const glows = look === 'cut' ? colors.inks : [];
-  const base = (layers: Shown[], random = rng(`${colors.seed}:paint`)) => {
+  // Older recipes drew the background from this stream too, so skip past that part
+  for (let i = 0; i < (look === 'cut' ? 7 : 4); i++) r();
+  const base = (layers: Shown[]) => {
     out.setTransform(px, 0, 0, px, 0, 0);
-    background(out, w, h, colors.bg, glows, random);
+    background(out, w, h, colors);
     drawPhotos(out, layers, art, tints, px);
   };
-  base(shown, r);
+  base(shown);
 
   // Lines get their own layer whenever something has to happen to them as a whole
   const visible = shown.filter((s) => s.look.use !== 'guide' && s.look.strength > 0);
@@ -441,19 +442,28 @@ function bead(ctx: Ctx, { r, n, shade }: Bead, x: number, y: number, cos: number
   ctx.fill();
 }
 
-function background(ctx: Ctx, w: number, h: number, bg: [string, string], glows: string[], r: () => number) {
+function background(ctx: Ctx, w: number, h: number, { bg, ground: { kind, angle, seed, glow } }: Colors) {
   ctx.fillStyle = bg[0];
+  if (kind === 'linear' || kind === 'radial') {
+    const a = (angle / 180) * Math.PI, dx = Math.cos(a), dy = Math.sin(a), half = (Math.abs(dx) * w + Math.abs(dy) * h) / 2;
+    const fade = kind === 'linear'
+      ? ctx.createLinearGradient(w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half)
+      : ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
+    for (let i = 0; i <= 10; i++) fade.addColorStop(i / 10, mix(bg[0], bg[1], i / 10));
+    ctx.fillStyle = fade;
+  }
   ctx.fillRect(0, 0, w, h);
-  const reach = Math.max(w, h);
-  const glow = (color: string, strength: number, size: number) => {
+  if (kind !== 'mood') return;
+  const r = rng(`${seed}:paint`), reach = Math.max(w, h);
+  const light = (color: string, strength: number, size: number) => {
     const x = r() * w, y = r() * h, g = ctx.createRadialGradient(x, y, 0, x, y, reach * size);
     for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, alpha(color, strength * (1 - i / 6) ** 1.6));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   };
-  glow(bg[1], 1, 0.95);
-  glow(bg[1], 0.8, 0.7);
-  if (glows.length) glow(pick(r, glows), 0.55, 0.75);
+  light(bg[1], 1, 0.95);
+  light(bg[1], 0.8, 0.7);
+  if (glow) { r(); light(glow, 0.55, 0.75); }
 }
 
 /** Film-like grain. The tile covers a fixed number of units, so it looks the same at every size. */

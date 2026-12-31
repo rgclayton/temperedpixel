@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import { blends, borders, fades, fronts, styles, tones, uses } from '../../utils/art/layers';
 import { moods } from '../../utils/art/moods';
 import { patternIds, patterns } from '../../utils/art/patterns';
-import { backdrops, layouts, looks, MAX_INCHES, MIN_INCHES, sources } from '../../utils/art/recipe';
+import { backdrops, fills, layouts, looks, MAX_INCHES, MIN_INCHES, sources } from '../../utils/art/recipe';
 import { basicShapes, flashShapes, shapeIds, silhouettes } from '../../utils/art/silhouettes';
 
 // Unlisted prototype: art generator, phase 1 (see /studio labs)
@@ -15,6 +15,7 @@ const locks = [
   { id: 'layout', label: 'Composition' },
   { id: 'color', label: 'Color' },
   { id: 'shapes', label: 'Shapes' },
+  { id: 'ground', label: 'Background' },
 ];
 const dials = [
   { id: 'density', label: 'Density' },
@@ -24,10 +25,6 @@ const dials = [
 const shapeGroups = [
   { label: 'Tattoo flash', ids: flashShapes },
   { label: 'Basic shapes', ids: basicShapes },
-];
-const finish = [
-  { id: 'gradient', label: 'Gradient' },
-  { id: 'texture', label: 'Grain' },
 ];
 ---
 
@@ -57,6 +54,7 @@ const finish = [
           <button type="button" class="chip" data-tool="shapes" aria-pressed="false">Move shapes</button>
           <button type="button" class="chip" data-tool="photo" aria-pressed="false">Move photo</button>
           <button type="button" class="chip" data-tool="brush" aria-pressed="false">Fade brush</button>
+          <button type="button" class="chip" data-piece-jump hidden>Edit this shape</button>
           <button type="button" class="btn quiet undo" data-undo disabled>Undo</button>
         </div>
         <div class="brush" data-only="brush" hidden>
@@ -86,9 +84,10 @@ const finish = [
           <details>
             <summary>What each one keeps</summary>
             <ul class="stack note keeps" role="list">
-              <li><strong>Composition:</strong> where shapes sit, their size and number, the look, the background pattern and any shapes you changed by hand.</li>
-              <li><strong>Color:</strong> the mood, colors, gradient and grain.</li>
+              <li><strong>Composition:</strong> where shapes sit, their size and number, the look and any shapes you changed by hand.</li>
+              <li><strong>Color:</strong> the mood, every color, the gradients and grain.</li>
               <li><strong>Shapes:</strong> which shapes are used and the patterns inside them.</li>
+              <li><strong>Background:</strong> its fill, colors and pattern, and how your photos are placed. Lines in the pattern still bend around new shapes.</li>
             </ul>
           </details>
           <details>
@@ -111,36 +110,32 @@ const finish = [
           </details>
         </div>
 
-        <div class="group">
-          <h2 class="label">Shapes on the canvas</h2>
-          <button type="button" class="btn" data-piece-add>Add a shape</button>
-          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
-          <p class="note" data-only="no-piece">Click a shape on the canvas to change or delete just that one.</p>
-          <div class="stack" data-only="piece" hidden>
-            <span class="label" id="piece-name" data-piece-name></span>
-            <div class="chips" role="group" aria-labelledby="piece-name">
-              {shapeIds.map((id) => <button type="button" class="chip" data-piece-to={id} aria-pressed="false">{silhouettes[id].label}</button>)}
-            </div>
-            <label class="field"><span class="label">Its pattern</span>
-              <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
-            <div class="row">
-              <label class="color">Its color <input type="color" data-piece-color /></label>
-              <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
-            </div>
-            <div class="row">
-              <button type="button" class="chip" data-piece-do="remove">Delete</button>
-              <button type="button" class="chip" data-piece-do="copy">Duplicate</button>
-              <button type="button" class="chip" data-piece-do="back">Send behind</button>
-              <button type="button" class="chip" data-piece-do="front">Bring to front</button>
-            </div>
-          </div>
-          <button type="button" class="link start" data-only="moved" hidden>Reset all shape changes</button>
-        </div>
-
-        <div class="group">
-          <h2 class="label">Your photos</h2>
+        <div class="group" data-section="background">
+          <h2 class="part">Background</h2>
+          <label class="field"><span class="label">Fill</span>
+            <select data-fill>
+              {Object.entries(fills).map(([id, label]) => <option value={id}>{label}</option>)}
+              <option value="photo">Your photo</option>
+            </select></label>
           <div class="row">
-            <button type="button" class="btn" data-photo-pick>Choose a photo</button>
+            <label class="color"><input type="color" data-swatch="bg-0" /> <span data-bg-name></span></label>
+            <label class="color" data-only="two-colors"><input type="color" data-swatch="bg-1" /> Color 2</label>
+          </div>
+          <p class="note" data-only="behind" hidden>These colors show where the photo fades or doesn't reach.</p>
+          <button type="button" class="link start" data-bg-plain data-only="own-ground" hidden>Use the mood's colors</button>
+          <div data-only="angle" hidden>
+            <label class="dial"><span>Direction <small data-out="ground.angle" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="345" step="15" data-set="ground.angle" /></label>
+          </div>
+          <label class="field"><span class="label">Pattern</span>
+            <select data-backdrop>{Object.entries(backdrops).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <div data-only="backdrop">
+            <label class="dial"><span>Pattern strength <small data-out="backdropStrength" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial="backdropStrength" /></label>
+          </div>
+          <h3 class="label">Your photos</h3>
+          <div class="row">
+            <button type="button" class="btn" data-photo-pick>Make art from a photo</button>
             <button type="button" class="btn quiet" data-photo-pick2 data-only="photo" hidden>Second photo</button>
           </div>
           <input type="file" accept="image/*" data-photo hidden />
@@ -151,10 +146,6 @@ const finish = [
                 <option value="any">Surprise me</option>
                 {Object.entries(styles).map(([id, label]) => <option value={id}>{label}</option>)}
               </select></label>
-            <label class="field"><span class="label">Colors from</span>
-              <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-            <label class="dial"><span>Photo's effect on the lines <small data-out="photoAmount" aria-hidden="true"></small></span>
-              <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
             <details>
               <summary>Adjust photo</summary>
               <div class="stack">
@@ -186,7 +177,8 @@ const finish = [
           </div>
         </div>
 
-        <div class="group">
+        <div class="group" data-section="shapes">
+          <h2 class="part">Shapes and lines</h2>
           <label class="field"><span class="label">Look</span>
             <select data-look>
               <option value="any">Any look</option>
@@ -197,12 +189,6 @@ const finish = [
               <option value="any">Any layout</option>
               {Object.entries(layouts).map(([id, label]) => <option value={id}>{label}</option>)}
             </select></label>
-          <label class="field"><span class="label">Background pattern</span>
-            <select data-backdrop>{Object.entries(backdrops).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-          <div data-only="backdrop">
-            <label class="dial"><span>Background strength <small data-out="backdropStrength" aria-hidden="true"></small></span>
-              <input type="range" min="0" max="1" step="0.01" data-dial="backdropStrength" /></label>
-          </div>
           {dials.map((d) => (
             <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
@@ -211,9 +197,56 @@ const finish = [
             <label class="dial"><span>Symmetry <small data-out="symmetry" aria-hidden="true"></small></span>
               <input type="range" min="3" max="12" step="1" data-dial="symmetry" /></label>
           </div>
+          <div class="field">
+            <span class="label" id="inks-label">Shape and line colors</span>
+            <div class="swatches" role="group" aria-labelledby="inks-label">
+              {[0, 1, 2, 3, 4].map((i) => <input type="color" data-swatch={`inks-${i}`} aria-label={`Shape color ${i + 1}`} />)}
+            </div>
+          </div>
+          <label class="field"><span class="label">Fill shapes with</span>
+            <select data-inside><option value="patterns">Patterns</option><option value="photo">Your photo</option></select></label>
+          <details>
+            <summary>Line opacity and blending</summary>
+            <div class="stack">
+              <label class="dial"><span>Opacity <small data-out="lines.strength" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-set="lines.strength" /></label>
+              <label class="field"><span class="label">Blending</span>
+              <select data-set="lines.blend">{Object.entries(blends).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+              <div class="stack" data-only="page" hidden>
+              <label class="field"><span class="label">Lines go behind</span>
+              <select data-set="lines.front">{Object.entries(fronts).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+              <div data-only="front"><label class="dial"><span>How much comes forward <small data-out="lines.frontAmount" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-set="lines.frontAmount" /></label></div>
+              </div>
+            </div>
+          </details>
+          <h3 class="label" id="one-shape" tabindex="-1">One shape at a time</h3>
+          <button type="button" class="btn" data-piece-add>Add a shape</button>
+          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
+          <p class="note" data-only="no-piece">Click a shape on the canvas to change or delete just that one.</p>
+          <div class="stack" data-only="piece" hidden>
+            <span class="label" id="piece-name" data-piece-name></span>
+            <div class="chips" role="group" aria-labelledby="piece-name">
+              {shapeIds.map((id) => <button type="button" class="chip" data-piece-to={id} aria-pressed="false">{silhouettes[id].label}</button>)}
+            </div>
+            <label class="field"><span class="label">Its pattern</span>
+              <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
+            <div class="row">
+              <label class="color">Its color <input type="color" data-piece-color /></label>
+              <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
+            </div>
+            <div class="row">
+              <button type="button" class="chip" data-piece-do="remove">Delete</button>
+              <button type="button" class="chip" data-piece-do="copy">Duplicate</button>
+              <button type="button" class="chip" data-piece-do="back">Send behind</button>
+              <button type="button" class="chip" data-piece-do="front">Bring to front</button>
+            </div>
+          </div>
+          <button type="button" class="link start" data-only="moved" hidden>Reset all shape changes</button>
         </div>
 
-        <div class="group">
+        <div class="group" data-section="mood">
+          <h2 class="part">Mood and color</h2>
           <label class="field"><span class="label">Mood</span>
             <select data-mood>
               <option value="any">Any mood</option>
@@ -221,53 +254,41 @@ const finish = [
               {Object.entries(moods).map(([id, m]) => <option value={id}>{m.label}</option>)}
             </select></label>
           <p class="note">Now: <span data-mood-now></span></p>
-          <div class="swatches" role="group" aria-label="Colors">
-            {['bg-0', 'bg-1'].map((id, i) => <input type="color" data-swatch={id} aria-label={`Background color ${i + 1}`} />)}
-            <span class="divider" aria-hidden="true"></span>
-            {[0, 1, 2, 3, 4].map((i) => <input type="color" data-swatch={`inks-${i}`} aria-label={`Shape color ${i + 1}`} />)}
+          <label class="field"><span class="label">Colors from</span>
+            <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <div data-only="photo" hidden>
+            <label class="dial"><span>Photo's effect on the lines <small data-out="photoAmount" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
           </div>
-          {finish.map((d) => (
-            <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
-              <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
-          ))}
+          <label class="dial"><span>Gradient in the lines <small data-out="gradient" aria-hidden="true"></small></span>
+            <input type="range" min="0" max="1" step="0.01" data-dial="gradient" /></label>
         </div>
 
-        <div class="group">
+        <div class="group" data-section="finish">
+          <h2 class="part">Finish</h2>
+          <label class="dial"><span>Grain <small data-out="texture" aria-hidden="true"></small></span>
+            <input type="range" min="0" max="1" step="0.01" data-dial="texture" /></label>
+          <label class="field"><span class="label">Border</span>
+          <select data-set="finish.border">{Object.entries(borders).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <div data-only="border"><label class="dial"><span>Border width <small data-out="finish.borderSize" aria-hidden="true"></small></span>
+          <input type="range" min="0" max="1" step="0.01" data-set="finish.borderSize" /></label></div>
           <details>
-            <summary>Line work</summary>
+            <summary>Title and signature</summary>
             <div class="stack">
-                <label class="dial"><span>Opacity <small data-out="lines.strength" aria-hidden="true"></small></span>
-                <input type="range" min="0" max="1" step="0.01" data-set="lines.strength" /></label>
-                <label class="field"><span class="label">Blending</span>
-                <select data-set="lines.blend">{Object.entries(blends).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <div class="stack" data-only="page" hidden>
-                <label class="field"><span class="label">Lines go behind</span>
-                <select data-set="lines.front">{Object.entries(fronts).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <div data-only="front"><label class="dial"><span>How much comes forward <small data-out="lines.frontAmount" aria-hidden="true"></small></span>
-                <input type="range" min="0" max="1" step="0.01" data-set="lines.frontAmount" /></label></div>
-                </div>
-            </div>
-          </details>
-          <details>
-            <summary>Border and signature</summary>
-            <div class="stack">
-                <label class="field"><span class="label">Border</span>
-                <select data-set="finish.border">{Object.entries(borders).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-                <div data-only="border"><label class="dial"><span>Border width <small data-out="finish.borderSize" aria-hidden="true"></small></span>
-                <input type="range" min="0" max="1" step="0.01" data-set="finish.borderSize" /></label></div>
-                <label class="field"><span class="label">Title</span><input type="text" maxlength="80" data-set="finish.title" /></label>
-                <label class="field"><span class="label">Date</span><input type="text" maxlength="80" data-set="finish.date" /></label>
-                <div class="field"><span class="label" id="sign-label">Sign here</span>
-                  <canvas class="pad" width="536" height="180" data-sign role="img" aria-labelledby="sign-label"></canvas></div>
-                <div class="row">
-                  <button type="button" class="link" data-only="signed" hidden>Clear signature</button>
-                  <button type="button" class="link" data-only="resign" hidden>Use my last signature</button>
-                </div>
+              <label class="field"><span class="label">Title</span><input type="text" maxlength="80" data-set="finish.title" /></label>
+              <label class="field"><span class="label">Date</span><input type="text" maxlength="80" data-set="finish.date" /></label>
+              <div class="field"><span class="label" id="sign-label">Sign here</span>
+                <canvas class="pad" width="536" height="180" data-sign role="img" aria-labelledby="sign-label"></canvas></div>
+              <div class="row">
+                <button type="button" class="link" data-only="signed" hidden>Clear signature</button>
+                <button type="button" class="link" data-only="resign" hidden>Use my last signature</button>
+              </div>
             </div>
           </details>
         </div>
 
-        <div class="group">
+        <div class="group" data-section="print">
+          <h2 class="part">Print and save</h2>
           <label class="field"><span class="label">Print size</span>
             <select data-format>
               {formats.map(([id, label]) => <option value={id}>{label}</option>)}
@@ -354,6 +375,9 @@ const finish = [
 
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--border); }
+  .part { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--text); }
+  h3.label:focus { outline: none; }
+  h3.label { margin-top: 8px; padding-top: 16px; border-top: 1px dashed var(--border); }
   .group:first-child { padding-top: 0; border-top: 0; }
   details { min-width: 0; }
   summary { padding: 8px 0; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -398,7 +422,6 @@ const finish = [
   .swatches input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
   .swatches input::-webkit-color-swatch-wrapper { padding: 0; }
   .swatches input::-webkit-color-swatch { border: 0; border-radius: 5px; }
-  .divider { width: 1px; height: 24px; background: var(--glass-border); }
   .custom label { flex: 1; display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
   .custom input { width: 100%; }
 

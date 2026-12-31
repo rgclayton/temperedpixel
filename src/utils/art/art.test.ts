@@ -10,7 +10,7 @@ import { withDpi } from './png';
 import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
 
-const open = { layout: false, color: false, shapes: false };
+const open = { layout: false, color: false, shapes: false, ground: false };
 const make = (layout: Layout) => {
   const r = rng('test');
   return reroll(firstRecipe(r), open, { ...anything, look: 'lines', layout }, null, r);
@@ -31,9 +31,10 @@ describe.each(Object.keys(layouts) as Layout[])('%s', (layout) => {
     expect(recolored.art).toEqual(before.art);
     expect(recolored.colors).not.toEqual(before.colors);
 
-    const reshaped = again({ layout: true, color: true });
+    const reshaped = again({ layout: true, color: true, ground: true });
     expect(places(reshaped)).toEqual(places(before));
-    expect(reshaped.colors).toEqual(before.colors);
+    expect(reshaped.colors.inks).toEqual(before.colors.inks);
+    expect(reshaped.colors.bg).toEqual(before.colors.bg);
     expect(drawings(reshaped)).not.toEqual(drawings(before));
 
     const moved = again({ color: true, shapes: true });
@@ -162,9 +163,9 @@ describe('arranging by hand', () => {
 });
 
 it('opens older recipes with plain collage settings, and repairs broken ones', () => {
-  const { layers, lines, strokes, finish, pieces, anchor, photo2, backdropStrength, ...old } = make('hero');
+  const { layers, lines, strokes, finish, pieces, anchor, photo2, backdropStrength, ground, ...old } = make('hero');
   const opened = parseRecipe(JSON.stringify(old))!;
-  expect(opened).toMatchObject({ layers, lines, strokes: [], finish, pieces: null, anchor: [0.5, 0.5], photo2: null, backdropStrength: 0.5 });
+  expect(opened).toMatchObject({ layers, lines, strokes: [], finish, pieces: null, anchor: [0.5, 0.5], photo2: null, backdropStrength: 0.5, ground: { kind: 'mood', angle: 90 } });
   const bad = parseRecipe(JSON.stringify({ ...old, layers: [{ zoom: 1e9, blend: 'constructor' }], strokes: [{ on: 'nope', pts: [1, 2] }, { on: 'lines', pts: [0.5, 0.5, 9] }], pieces: [] }))!;
   expect(bad.layers[0]).toMatchObject({ zoom: 5, blend: 'normal' });
   expect(bad.strokes).toEqual([{ on: 'lines', back: false, size: 0.1, pts: [0.5, 0.5] }]);
@@ -174,5 +175,26 @@ it('opens older recipes with plain collage settings, and repairs broken ones', (
 it('takes on new favorites only when shapes are not kept', () => {
   const now = make('group'), wishes = { ...anything, shapes: ['moth' as const] };
   expect(reroll(now, open, wishes, null).shapes).toEqual(['moth']);
-  expect(plan(reroll(now, { layout: true, color: true, shapes: true }, wishes, null)).art).toEqual(plan(now).art);
+  expect(plan(reroll(now, { layout: true, color: true, shapes: true, ground: true }, wishes, null)).art).toEqual(plan(now).art);
+});
+
+it('keeps the whole background while everything else changes', () => {
+  const r = rng('background');
+  for (const kind of ['mood', 'solid', 'linear'] as const) for (const look of ['beads', 'lines', 'cut'] as const) {
+    const now = { ...make('hero'), look, ground: { kind, angle: 45 }, backdrop: 'waves' as const, backdropStrength: 0.8 };
+    const next = reroll(now, { ...open, ground: true }, anything, null, r), later = parseRecipe(JSON.stringify(reroll(next, { ...open, ground: true }, anything, null, r)))!;
+    for (const piece of [next, later]) {
+      const [was, is] = [plan(now), plan(piece)];
+      expect([is.colors.bg, is.colors.ground, is.art.backdrop.kind, is.backdropStrength]).toEqual([was.colors.bg, was.colors.ground, 'waves', 0.8]);
+      expect(is.colors.inks).not.toEqual(was.colors.inks);
+    }
+  }
+});
+
+it('changes only the background when everything else is kept', () => {
+  const now = make('group'), next = reroll(now, { layout: true, color: true, shapes: true, ground: false }, anything, null, rng('only'));
+  const [was, is] = [plan(now), plan(next)];
+  expect(is.art.groups).toEqual(was.art.groups);
+  expect(is.colors.inks).toEqual(was.colors.inks);
+  expect(next.backdrop).not.toBe(now.backdrop);
 });

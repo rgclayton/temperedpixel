@@ -3,6 +3,7 @@ import { parseMix, plainMix, randomStyle, styleFor, styles, type Mix, type Style
 import { blendPalettes, INK_COUNT, moodForPhoto, moodIds, moodPalette, moods, photoPalette, type MoodId, type Palette } from './moods';
 import { patternIds, type PatternId } from './patterns';
 import type { PhotoTraits } from './photo';
+import { backgroundOf } from './plan';
 import { clamp, lerp, pick, type Rng } from './rng';
 import { shapeIds, type ShapeId } from './silhouettes';
 
@@ -14,8 +15,17 @@ export type Backdrop = BackgroundId | 'none';
 export const backdrops = {
   ...Object.fromEntries(Object.entries(backgroundStyles).map(([id, { label }]) => [id, label])), none: 'None',
 } as Record<Backdrop, string>;
+export const fills = { mood: 'Soft glow', solid: 'One color', linear: 'Straight gradient', radial: 'Round gradient' } as const;
+export interface Ground {
+  kind: keyof typeof fills;
+  /** Direction of a straight gradient, in degrees: 90 runs top to bottom */
+  angle: number;
+  /** Set when a soft glow is kept, so it stays the same while everything else changes */
+  seed?: string;
+  glow?: string | null;
+}
 /** Where a palette comes from */
-export const sources = { palette: 'The mood', photo: 'My photo', both: 'Both' } as const;
+export const sources = { palette: 'The mood', photo: 'Your photo', both: 'Both' } as const;
 export type Source = keyof typeof sources;
 
 export const DPI = 300;
@@ -47,6 +57,7 @@ export interface Recipe extends Mix {
   version: 2;
   look: Look;
   layout: Layout;
+  ground: Ground;
   backdrop: Backdrop;
   /** 0.5 is the usual look */
   backdropStrength: number;
@@ -56,7 +67,7 @@ export interface Recipe extends Mix {
   seeds: { layout: string; color: string; shapes: string };
   palette: Palette;
   source: Source;
-  /** The user picked the background, so don't adapt it to the look */
+  /** The background colors were picked or kept, so don't adapt them to the look */
   ownBackground: boolean;
   /** Empty means any */
   shapes: ShapeId[];
@@ -78,7 +89,7 @@ export interface Recipe extends Mix {
   pieces: Piece[] | null;
 }
 
-export interface Locks { layout: boolean; color: boolean; shapes: boolean }
+export interface Locks { layout: boolean; color: boolean; shapes: boolean; ground: boolean }
 export interface Wishes { look: Look | 'any'; layout: Layout | 'any'; mood: MoodId | 'any' | 'photo'; style: Style | 'any'; shapes?: ShapeId[]; patterns?: PatternId[] }
 export const anything: Wishes = { look: 'any', layout: 'any', mood: 'any', style: 'any' };
 
@@ -87,13 +98,13 @@ const round = (v: number) => Math.round(v * 100) / 100;
 
 export function firstRecipe(r: Rng = Math.random): Recipe {
   const base: Recipe = {
-    version: 2, look: 'beads', layout: 'hero', backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
+    version: 2, look: 'beads', layout: 'hero', ground: { kind: 'mood', angle: 90 }, backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
     seeds: { layout: seed(r), color: seed(r), shapes: seed(r) },
     palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [],
     density: 0.6, scale: 0.5, chaos: 0.4, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
     anchor: [0.5, 0.5], pieces: null, ...plainMix(),
   };
-  return reroll(base, { layout: false, color: false, shapes: false }, anything, null, r);
+  return reroll(base, { layout: false, color: false, shapes: false, ground: false }, anything, null, r);
 }
 
 /** New recipe with everything that isn't locked changed. */
@@ -108,6 +119,7 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     else next.mood = wishes.mood;
     next.palette = paletteFor(next.mood, next.source, photo, next.seeds.color);
     next.ownBackground = false;
+    next.ground = { kind: r() < 0.8 ? 'mood' : pick(r, ['linear', 'radial']), angle: Math.floor(r() * 24) * 15 };
     next.gradient = between([0.7, 1]);
     next.texture = between(moods[next.mood].texture);
   }
@@ -115,8 +127,8 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.seeds.layout = seed(r);
     next.look = wishes.look === 'any' ? pick(r, ['beads', 'beads', 'lines', 'lines', 'cut']) : wishes.look;
     next.layout = wishes.layout === 'any' ? pick(r, ['hero', 'hero', 'group', 'kaleidoscope']) : wishes.layout;
-    next.backdrop = pick(r, usualBackdrops[next.look].filter((b) => next.layout !== 'kaleidoscope' || !slanted.includes(b)));
-    next.backdropStrength = 0.5;
+    const backdrop = pick(r, usualBackdrops[next.look].filter((b) => next.layout !== 'kaleidoscope' || !slanted.includes(b)));
+    if (!locks.ground) Object.assign(next, { backdrop, backdropStrength: 0.5 });
     next.density = between(moods[next.mood].density);
     next.chaos = between(moods[next.mood].chaos);
     next.scale = between([0.25, 0.8]);
@@ -124,7 +136,16 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.anchor = [0.5, 0.5];
     next.pieces = null;
     next.strokes = now.strokes.filter((s) => s.on !== 'lines');
-    if (photo) Object.assign(next, restyle(next, wishes.style === 'any' ? randomStyle(photo, r) : wishes.style, photo, wishes.look === 'any', r));
+    // Beads would hide a photo that fills the shapes
+    if (locks.ground && photo && wishes.look === 'any' && next.look === 'beads' && next.layers.some((l) => l.use === 'shape')) next.look = 'lines';
+    if (photo && !locks.ground) Object.assign(next, restyle(next, wishes.style === 'any' ? randomStyle(photo, r) : wishes.style, photo, wishes.look === 'any', r));
+  }
+  if (locks.ground) Object.assign(next, keepGround(now, next.palette));
+  else if (locks.layout && locks.color) {
+    // The background is the part being changed, so make sure it does
+    next.backdrop = pick(r, usualBackdrops[now.look].filter((b) => b !== now.backdrop && (now.layout !== 'kaleidoscope' || !slanted.includes(b))));
+    next.backdropStrength = 0.5;
+    next.ground = { ...now.ground, kind: pick(r, ['mood', 'mood', 'linear', 'radial']), angle: Math.floor(r() * 24) * 15 };
   }
   if (!locks.shapes) {
     next.seeds.shapes = seed(r);
@@ -132,6 +153,12 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.patterns = wishes.patterns ?? now.patterns;
   }
   return next;
+}
+
+/** Hold the background as it looks now, whatever happens to the other colors. */
+export function keepGround(now: Recipe, palette: Palette): Pick<Recipe, 'palette' | 'ownBackground' | 'ground'> {
+  const { pair, glow } = backgroundOf(now);
+  return { palette: { ...palette, bg: pair }, ownBackground: true, ground: { ...now.ground, seed: now.ground.seed ?? now.seeds.color, glow } };
 }
 
 /** Apply a photo style. `anyLook` lets it pick the look too. */
@@ -183,8 +210,13 @@ export function parseRecipe(text: string): Recipe | null {
     spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
     ...(shapeIds.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
+  const g = raw.ground ?? {};
+  const ground: Ground = {
+    kind: Object.hasOwn(fills, g.kind) ? g.kind : 'mood', angle: num(g.angle, 0, 360, 90),
+    ...(typeof g.seed === 'string' ? { seed: text8(g.seed) } : {}), ...(g.glow === null || hex(g.glow) ? { glow: g.glow } : {}),
+  };
   return {
-    version: 2, look: raw.look, layout: raw.layout, backdrop: raw.backdrop, backdropStrength: num(raw.backdropStrength, 0, 1, 0.5), mood: raw.mood, ...size,
+    version: 2, look: raw.look, layout: raw.layout, ground, backdrop: raw.backdrop, backdropStrength: num(raw.backdropStrength, 0, 1, 0.5), mood: raw.mood, ...size,
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
     ownBackground: raw.ownBackground === true, shapes: chosen(shapeIds, raw.shapes), patterns: chosen(patternIds, raw.patterns),
