@@ -15,7 +15,6 @@ export function rng(seed: string): Rng {
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const range = (r: Rng, lo: number, hi: number) => lerp(lo, hi, r());
-export const int = (r: Rng, lo: number, hi: number) => Math.floor(range(r, lo, hi + 1));
 export const pick = <T>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 
 export function shuffle<T>(r: Rng, list: readonly T[]): T[] {

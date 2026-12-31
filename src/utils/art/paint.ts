@@ -1,13 +1,15 @@
-import { backgroundStyles, type BackMark } from './backdrops';
+import { backgroundStyles } from './backdrops';
 import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './color';
-import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
-import { fieldFrom, noise, type Field } from './field';
+import { drawPhotos, finishing, lineMask, sheet, type Shown, type Tints } from './compose';
+import { noise } from './field';
 import { again, drawInk, fine, handOf, ink, ringOf, scratches, type Inked } from './ink';
-import type { PhotoLook, Stroke, Warp } from './layers';
-import { patterns, TINY, tinyFrom, type Bead, type Mark, type Tiny } from './patterns';
-import { readable, type Art, type Colors, type Plan } from './plan';
+import type { Stroke, Warp } from './layers';
+import type { Marks } from './marks';
+import { blend, brightness, css, hexOf, hueIn, photoReader, ramp, sampler, toRgb, vivid, type PhotoSource, type Rgb } from './paint-colors';
+import { background, bead, grain, trace } from './paint-parts';
+import { readable, type Plan } from './plan';
 import { clamp, lerp, pick, rng } from './rng';
-import { fillSilhouette, halfExtent, stampSilhouette, type ShapeId } from './silhouettes';
+import { fillSilhouette, halfExtent, stampSilhouette } from './silhouettes';
 import { bender, drawBent, landing, sourceOf, type Bent } from './warp';
 
 type Ctx = CanvasRenderingContext2D;
@@ -34,109 +36,6 @@ export interface Painter {
 }
 export interface Move { about: [number, number]; dx: number; dy: number; scale: number; turn: number }
 export interface Photos { guide: PhotoSource | null; shown: Shown[] }
-/** `amount` is how strongly the photo's light and dark show; `tint` is how much of its color comes along (0 to 1). */
-export interface PhotoSource { bitmap: ImageBitmap; spot: [number, number]; amount: number; tint: number; /** Set when the photo is on the page, so colors line up with it */ look: PhotoLook | null }
-
-/* ---------- Geometry: slow, so it's kept until the layout changes ---------- */
-
-interface Drawn { field: Field; marks: Mark[] }
-export interface Marks { behind: BackMark[]; page: Field | null; groups: Drawn[] }
-
-function maskField(w: number, h: number, draw: (ctx: Ctx) => void): Field {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w); canvas.height = Math.ceil(h);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  draw(ctx);
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const opacity = new Uint8Array(canvas.width * canvas.height);
-  for (let i = 0; i < opacity.length; i++) opacity[i] = data[i * 4 + 3];
-  return fieldFrom(opacity, canvas.width, canvas.height);
-}
-
-const PAD = 8;
-const shapeField = (shape: ShapeId, size: number) => {
-  const [hw, hh] = halfExtent(shape, size);
-  return maskField((hw + PAD) * 2, (hh + PAD) * 2, (ctx) => {
-    ctx.translate(hw + PAD, hh + PAD);
-    fillSilhouette(ctx, shape, size);
-  });
-};
-const small = new Map<ShapeId, Tiny>();
-function tinyOf(shape: ShapeId): Tiny {
-  let found = small.get(shape);
-  if (!found) small.set(shape, (found = tinyFrom(shape, shapeField(shape, TINY))));
-  return found;
-}
-
-/** Work out every mark. Calls `rest` between shapes so the page can respond; stops if it returns false. */
-export async function makeMarks(art: Art, rest: () => Promise<boolean>): Promise<Marks | null> {
-  const groups: Drawn[] = [];
-  for (const { shape, pattern, size, options } of art.groups) {
-    const field = shapeField(shape, size);
-    groups.push({ field, marks: patterns[pattern].draw(field, options, (options.tiny ?? []).map(tinyOf)) });
-    if (!(await rest())) return null;
-  }
-  const { kind, options } = art.backdrop;
-  if (kind === 'none') return { behind: [], page: null, groups };
-  const page = maskField(art.w, art.h, (ctx) => {
-    for (const { shape, size, spots, beyond } of art.groups) if (!beyond) for (const { x, y, rot } of spots) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      fillSilhouette(ctx, shape, size);
-      ctx.restore();
-    }
-  });
-  // The main shape is the biggest one standing alone
-  const from = art.groups.flatMap(({ size, spots }) => spots.map(({ x, y }) => ({ x, y, size, alone: spots.length === 1 })))
-    .sort((a, b) => Number(b.alone) - Number(a.alone) || b.size - a.size);
-  const behind = backgroundStyles[kind].draw(page, options, from);
-  return (await rest()) ? { behind, page, groups } : null;
-}
-
-/* ---------- Color ---------- */
-
-type Rgb = [number, number, number];
-const toRgb = (hex: string): Rgb => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const css = (c: Rgb, k = 1, a = 1) => `rgba(${c.map((v) => Math.max(0, Math.min(255, v * k)) | 0).join(',')},${a.toFixed(3)})`;
-const blend = (a: Rgb, b: Rgb, t: number): Rgb => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-
-/** Smooth color scale through the inks. A low gradient setting turns it into flat steps. */
-function ramp(inks: string[], gradient: number): (t: number) => Rgb {
-  const last = inks.length - 1;
-  const table = Array.from({ length: 256 }, (_, i) => {
-    const t = (i / 255) * last, near = Math.round(t), s = lerp(near, t, gradient), k = Math.min(last - 1, Math.floor(s));
-    return toRgb(last ? mix(inks[k], inks[k + 1], s - k) : inks[0]);
-  });
-  return (t) => table[Math.max(0, Math.min(255, Math.round(t * 255)))];
-}
-
-function photoReader({ bitmap, spot, look }: PhotoSource, w: number, h: number): (x: number, y: number) => Rgb {
-  // Cover the page with a little room to spare, and aim the busiest part at the middle
-  const k = Math.max(w / bitmap.width, h / bitmap.height) * 1.2, small = Math.min(1, 700 / Math.max(w, h));
-  const canvas = document.createElement('canvas');
-  const cw = (canvas.width = Math.max(2, Math.round(w * small))), ch = (canvas.height = Math.max(2, Math.round(h * small)));
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  const pw = bitmap.width * k, ph = bitmap.height * k;
-  const place = (view: number, full: number, at: number) => Math.max(view - full, Math.min(0, view / 2 - at * full));
-  ctx.fillStyle = 'white';
-  ctx.fillRect(0, 0, cw, ch);
-  ctx.imageSmoothingQuality = 'high';
-  const at = look ? photoRect(bitmap, look, w, h) : { x: place(w, pw, spot[0]), y: place(h, ph, spot[1]), w: pw, h: ph };
-  ctx.drawImage(bitmap, at.x * small, at.y * small, at.w * small, at.h * small);
-  return sampler(ctx, small);
-}
-
-function sampler(ctx: Ctx, small: number): (x: number, y: number) => Rgb {
-  const { width: cw, height: ch } = ctx.canvas, { data } = ctx.getImageData(0, 0, cw, ch);
-  return (x, y) => {
-    const i = (Math.max(0, Math.min(ch - 1, Math.round(y * small))) * cw + Math.max(0, Math.min(cw - 1, Math.round(x * small)))) * 4;
-    return [data[i], data[i + 1], data[i + 2]];
-  };
-}
-const brightness = (c: Rgb) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
-
-/* ---------- Painting ---------- */
 
 /** Most pixels to draw when a print is drawn oversized */
 const ROOM = 64e6;
@@ -670,91 +569,4 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
       };
     },
   };
-}
-
-const hexOf = (c: Rgb) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-
-/** How much real color a photo pixel has, so grey areas keep the palette's color instead of dulling it. */
-const hueIn = (c: Rgb) => Math.min(1, Math.max(0, (chroma(rgbToLab(...c)) - 0.015) / 0.06));
-
-/** Photo colors look dull once drawn as beads or lines, so turn them up. */
-function vivid(c: Rgb): Rgb {
-  const [l, a, b] = rgbToLab(...c), k = Math.min(2.2, 0.2 / Math.max(0.001, Math.hypot(a, b)));
-  return toRgb(labToHex([Math.max(0.62, l), a * Math.max(1, k), b * Math.max(1, k)]));
-}
-
-function trace(ctx: Ctx, pts: [number, number][]) {
-  ctx.beginPath();
-  ctx.moveTo(...pts[0]);
-  for (let i = 1; i < pts.length - 1; i++) {
-    ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
-  }
-  ctx.lineTo(...pts[pts.length - 1]);
-}
-
-const LIGHT: Rgb = [-0.498, -0.647, 0.577];
-const SHADOW: Rgb = [112, 35, 154];
-
-function bead(ctx: Ctx, { r, n, shade }: Bead, x: number, y: number, cos: number, sin: number, color: Rgb) {
-  const nx = n[0] * cos - n[1] * sin, ny = n[0] * sin + n[1] * cos;
-  const light = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + n[2] * LIGHT[2]) * shade, k = 0.36 + light * 0.94;
-  const c = blend(color, SHADOW, Math.max(0, 0.5 - light) * 0.9);
-  ctx.beginPath();
-  ctx.arc(x + r * 0.18, y + r * 0.3, r * 1.05, 0, TAU);
-  ctx.fillStyle = 'rgba(6,4,14,.38)';
-  ctx.fill();
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.1, x, y, r);
-  g.addColorStop(0, css(blend(c, [255, 255, 255], 0.28), k * 1.12));
-  g.addColorStop(0.55, css(c, k * 0.92));
-  g.addColorStop(1, css(c, k * 0.48));
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  ctx.fillStyle = g;
-  ctx.fill();
-}
-
-function background(ctx: Ctx, w: number, h: number, { bg, ground: { kind, angle, seed, glow } }: Colors) {
-  ctx.fillStyle = bg[0];
-  if (kind === 'linear' || kind === 'radial') {
-    const a = (angle / 180) * Math.PI, dx = Math.cos(a), dy = Math.sin(a), half = (Math.abs(dx) * w + Math.abs(dy) * h) / 2;
-    const fade = kind === 'linear'
-      ? ctx.createLinearGradient(w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half)
-      : ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-    for (let i = 0; i <= 10; i++) fade.addColorStop(i / 10, mix(bg[0], bg[1], i / 10));
-    ctx.fillStyle = fade;
-  }
-  ctx.fillRect(0, 0, w, h);
-  if (kind !== 'mood') return;
-  const r = rng(`${seed}:paint`), reach = Math.max(w, h);
-  const light = (color: string, strength: number, size: number) => {
-    const x = r() * w, y = r() * h, g = ctx.createRadialGradient(x, y, 0, x, y, reach * size);
-    for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, alpha(color, strength * (1 - i / 6) ** 1.6));
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  };
-  light(bg[1], 1, 0.95);
-  light(bg[1], 0.8, 0.7);
-  if (glow) { r(); light(glow, 0.55, 0.75); }
-}
-
-/** Film-like grain. The tile covers a fixed number of units, so it looks the same at every size. */
-function grain(ctx: Ctx, w: number, h: number, amount: number, seed: string) {
-  if (!amount) return;
-  const size = 512, r = rng(`${seed}:grain`);
-  const tile = document.createElement('canvas');
-  tile.width = tile.height = size;
-  const tctx = tile.getContext('2d')!, img = tctx.createImageData(size, size);
-  for (let i = 0; i < img.data.length; i += 4) {
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = (r() + r()) * 127.5;
-    img.data[i + 3] = 255;
-  }
-  tctx.putImageData(img, 0, 0);
-  const pattern = ctx.createPattern(tile, 'repeat')!;
-  pattern.setTransform(new DOMMatrix().scale(140 / size));
-  ctx.save();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = amount * 0.45;
-  ctx.fillStyle = pattern;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
 }

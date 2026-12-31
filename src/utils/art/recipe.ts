@@ -32,7 +32,7 @@ export const DPI = 300;
 export const MIN_INCHES = 4;
 export const MAX_INCHES = 36;
 /** A 24 x 36 in poster; bigger canvases run out of memory in some browsers */
-export const MAX_AREA = 24 * 36;
+const MAX_AREA = 24 * 36;
 
 export const MAX_PIECES = 40;
 /** Most copies of shapes in an opened recipe, all together. More than the page can make itself. */

@@ -127,7 +127,7 @@ export function moodPalette(id: MoodId, seed: string): Palette {
 }
 
 /** Order inks so neighbors blend well: the shortest path through all of them, in either direction. */
-export function rampOrder(r: Rng, inks: string[]): string[] {
+function rampOrder(r: Rng, inks: string[]): string[] {
   const labs = inks.map(hexToLab);
   let best: number[] = [], shortest = Infinity;
   const visit = (path: number[], length: number) => {
