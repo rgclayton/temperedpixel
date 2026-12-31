@@ -342,7 +342,7 @@ export function startLab(root: HTMLElement) {
   /* Settings inside the recipe, bound by path. "layer" is whichever photo is being adjusted. */
   const holder = (path: string): [any, string] => {
     const [part, key] = path.split('.');
-    return [part === 'layer' ? recipe.layers[layer] : recipe[part as 'lines' | 'finish' | 'ground'], key];
+    return [part === 'layer' ? recipe.layers[layer] : recipe[part as 'lines' | 'finish' | 'ground' | 'feel'], key];
   };
   function syncLayers() {
     for (const input of all<HTMLInputElement | HTMLSelectElement>('[data-set]')) {
@@ -953,7 +953,7 @@ export function startLab(root: HTMLElement) {
     recipe = structuredClone(recipe);
     const [to, key] = holder(input.dataset.set!);
     to[key] = input.type === 'range' ? Number(input.value) : input.value;
-    tweak();
+    if (input.type === 'range') void preview(); else tweak();
   });
 
   /* ---------- Canvas tools ---------- */

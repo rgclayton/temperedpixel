@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { backgroundStyles, type BackgroundId } from './backdrops';
 import { fieldFrom } from './field';
+import { handOf, ink } from './ink';
 import { moodForPhoto } from './moods';
 import { addPiece, changePiece, movePiece } from './edit';
 import { backingOf, maskOf, trace } from './own';
@@ -201,6 +202,29 @@ it('changes only the background when everything else is kept', () => {
   expect(is.art.groups).toEqual(was.art.groups);
   expect(is.colors.inks).toEqual(was.colors.inks);
   expect(next.backdrop).not.toBe(now.backdrop);
+});
+
+describe('hand-drawn lines', () => {
+  const hand = handOf(1, 'x'), row = Array.from({ length: 80 }, (_, k): [number, number] => [k * 3, 50]);
+
+  it('thins loose ends but keeps closed rings even', () => {
+    const { widths } = ink(hand, row, 0), ring = Array.from({ length: 61 }, (_, k): [number, number] => [50 + Math.cos((k / 60) * Math.PI * 2) * 40, 50 + Math.sin((k / 60) * Math.PI * 2) * 40]);
+    expect(Math.max(widths[0], widths.at(-1)!)).toBeLessThan(Math.max(...widths) * 0.3);
+    const closed = ink(hand, ring, 0);
+    expect(closed.widths[0]).toBeCloseTo(closed.widths[60]);
+    expect(closed.pts[0][0]).toBeCloseTo(closed.pts[60][0]);
+  });
+
+  it('keeps runs of one background line meeting', () => {
+    const a = ink(hand, row.slice(0, 41), 0, false), b = ink(hand, row.slice(40), 0, false);
+    expect([a.pts[40], a.widths[40]]).toEqual([b.pts[0], b.widths[0]]);
+  });
+
+  it('is off in older recipes and survives saving', () => {
+    const recipe = make('hero'), { feel: _, ...old } = recipe;
+    expect(parseRecipe(JSON.stringify(old))!.feel).toEqual({ hand: 0, misprint: 0 });
+    expect(parseRecipe(recipeText({ ...recipe, feel: { hand: 0.4, misprint: 7 } }))!.feel).toEqual({ hand: 0.4, misprint: 1 });
+  });
 });
 
 it('leaves the art running past the border in older recipes', () => {

@@ -2,6 +2,7 @@ import { backgroundStyles, type BackMark } from './backdrops';
 import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './color';
 import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
 import { fieldFrom, noise, type Field } from './field';
+import { drawInk, fine, handOf, ink, ringOf, type Inked } from './ink';
 import type { PhotoLook, Stroke } from './layers';
 import { patterns, TINY, tinyFrom, type Bead, type Mark, type Tiny } from './patterns';
 import { readable, type Art, type Colors, type Plan } from './plan';
@@ -131,7 +132,7 @@ const brightness = (c: Rgb) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 
 /** Paints a plan at any size: `px` is pixels per unit, so preview and print differ only in sharpness. */
 export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
-  const { w, h, groups } = art, r = rng(`${colors.seed}:paint`), { lines } = set;
+  const { w, h, groups } = art, r = rng(`${colors.seed}:paint`), { lines, feel } = set;
   const all = [...colors.bg, ...colors.inks], light = (c: string) => hexToLab(c)[0];
   const dark = mix(all.reduce((a, b) => (light(a) < light(b) ? a : b)), '#120c1c', 0.55);
   const paper = mix(all.reduce((a, b) => (light(a) > light(b) ? a : b)), '#fff6e6', 0.6);
@@ -148,7 +149,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   // Lines get their own layer whenever something has to happen to them as a whole
   const visible = shown.filter((s) => s.look.use !== 'guide' && s.look.strength > 0);
   let mask = lineMask(shown, art, tints, lines.front, lines.frontAmount, set.strokes.filter((s) => s.on === 'lines'));
-  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal';
+  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0;
   const layer = () => {
     const [, c] = sheet(out.canvas.width, out.canvas.height);
     c.setTransform(px, 0, 0, px, 0, 0);
@@ -214,6 +215,11 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     return { fill: shapePhoto ? null : fill, beads, tone: ramp(plain || own ? [light(fill) > 0.6 ? dark : readable(paper, fill)] : colors.inks.map((c) => readable(c, fill, 0.34)), colors.gradient) };
   });
 
+  const hand = feel.hand > 0 ? handOf(feel.hand, colors.seed) : null;
+  const bend = hand?.bend ?? ((x: number, y: number): [number, number] => [x, y]);
+  // The second ink lands a little off, the same way across the page
+  const slip = feel.misprint * 5;
+
   const steps: { count: number; group: number; draw: (i: number) => void }[] = [];
   const add = (count: number, group: number, draw: (i: number) => void) => { if (count) steps.push({ count, group, draw }); };
 
@@ -233,6 +239,11 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       ctx.strokeStyle = color(mx, my);
       ctx.lineWidth = (style.thins ? width * (0.3 + 0.62 * near(mx, my)) : width) * (1 + boost * 0.7);
       // Round ends would show as dots where see-through runs meet
+      if (hand) {
+        ctx.fillStyle = ctx.strokeStyle;
+        drawInk(ctx, ink(hand, fine(pts), style.joined ? 0 : i, !style.joined), ctx.lineWidth, undefined, undefined, !style.joined);
+        return;
+      }
       if (style.joined) ctx.lineCap = 'butt';
       trace(ctx, pts);
       ctx.stroke();
@@ -242,11 +253,11 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     ctx.beginPath();
     if (mark.kind === 'dot') {
       ctx.fillStyle = color(mark.x, mark.y);
-      ctx.arc(mark.x, mark.y, mark.r, 0, TAU);
+      ctx.arc(...bend(mark.x, mark.y), mark.r * (hand?.swell(mark.x, mark.y, i) ?? 1), 0, TAU);
       ctx.fill();
       return;
     }
-    for (const loop of mark.loops) { loop.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
+    for (const loop of mark.loops) { loop.map(([x, y]) => bend(x, y)).forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
     // Blend color along the longest way across
     const farthest = ([x, y]: [number, number]) => mark.loops[0].reduce((a, b) => (Math.hypot(b[0] - x, b[1] - y) > Math.hypot(a[0] - x, a[1] - y) ? b : a));
     const a = farthest(mark.loops[0][0]), b = farthest(a), along = ctx.createLinearGradient(...a, ...b);
@@ -262,7 +273,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       if (fill || (stacked && g)) add(1, g, () => {
         ctx.save();
         if (!fill) ctx.globalCompositeOperation = 'destination-out';
-        ctx.translate(spot.x, spot.y);
+        ctx.translate(spot.x + (fill ? slip : 0), spot.y + (fill ? slip : 0));
         ctx.rotate(spot.rot);
         ctx.fillStyle = fill ?? '#000';
         fillSilhouette(ctx, group.shape, group.size);
@@ -279,17 +290,17 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       add(list.length, g, (i) => {
         const mark = list[i];
         if (mark.kind === 'bead') {
-          const [x, y] = move(mark.x, mark.y), [cx, cy] = colorAt(x, y, mark.x, mark.y);
+          const [x, y] = bend(...move(mark.x, mark.y)), [cx, cy] = colorAt(x, y, mark.x, mark.y);
           let c = beads(0.5 + 0.8 * drift(cx * 0.0058, cy * 0.0058) + ((i * 0.618) % 1 - 0.5) * 0.1);
           if (read) {
             const p = read(x, y);
             c = blend(c.map((v) => v * lerp(1, 0.7 + 0.6 * brightness(p), amount - tint)) as Rgb, vivid(p), tint * hueIn(p));
           }
-          bead(ctx, mark, x, y, cos, sin, c);
+          bead(ctx, hand ? { ...mark, r: mark.r * lerp(1, hand.swell(x, y, i), 0.5) } : mark, x, y, cos, sin, c);
           return;
         }
         if (mark.kind === 'stamp') {
-          const [x, y] = move(mark.x, mark.y), t = colorAt(x, y, mark.x, mark.y)[2];
+          const [x, y] = bend(...move(mark.x, mark.y)), t = colorAt(x, y, mark.x, mark.y)[2];
           // Neighbors differ a little, so each one stands out
           let c = tone(Math.max(0, Math.min(1, t + ((i * 0.618) % 1 - 0.5) * 0.22))), size = mark.size;
           if (read) {
@@ -300,7 +311,9 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
           }
           ctx.save();
           ctx.translate(x, y);
-          ctx.rotate(spot.rot + mark.rot);
+          // Only smaller: bigger ones would run into their neighbors
+          if (hand) size *= lerp(1, Math.min(1, hand.swell(x, y, i)), 0.35);
+          ctx.rotate(spot.rot + mark.rot + (hand ? (((i * 0.618) % 1) - 0.5) * 0.35 * hand.amount : 0));
           ctx.fillStyle = css(fill ? c : clear(c, x, y));
           stampSilhouette(ctx, mark.shape, size);
           ctx.restore();
@@ -321,17 +334,28 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
         };
         if (mark.kind === 'circle') {
           stroke(x, y, t);
+          if (hand) {
+            ctx.fillStyle = ctx.strokeStyle;
+            drawInk(ctx, ink(hand, ringOf(x, y, mark.r), i), ctx.lineWidth);
+            return;
+          }
           ctx.beginPath();
           ctx.arc(x, y, mark.r, 0, TAU);
           ctx.stroke();
           return;
         }
         // Long lines change color along the way
-        const run = 22, { pts } = mark;
+        const run = 22, pts = hand ? fine(mark.pts) : mark.pts;
+        const drawn: Inked | null = hand && ink(hand, pts.map(([a, b]) => move(a, b)), i);
         for (let k = 0; k < pts.length - 1; k += run) {
           const part = pts.slice(k, k + run + 1).map(([a, b]) => move(a, b)), m = part.length >> 1;
           const [a, b] = pts[Math.min(pts.length - 1, k + m)];
           stroke(...part[m], colorAt(...part[m], a, b)[2]);
+          if (drawn) {
+            ctx.fillStyle = ctx.strokeStyle;
+            drawInk(ctx, drawn, ctx.lineWidth, k, Math.min(pts.length - 1, k + run));
+            continue;
+          }
           trace(ctx, part);
           ctx.stroke();
         }
@@ -339,6 +363,10 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     }
   });
 
+  // The most vivid ink that differs from the first one, which leads the piece
+  const [, p, q] = hexToLab(colors.inks[0]), second = [...colors.inks].sort((a, b) => far(b) - far(a))[0];
+  function far(c: string) { const [, u, v] = hexToLab(c); return Math.hypot(u - p, v - q); }
+  const darkGround = visible.length ? lighter : !pale;
   const total = steps.reduce((s, { count }) => s + count, 0);
   const paste = (from: HTMLCanvasElement, spare: boolean) => {
     let source = from;
@@ -355,6 +383,17 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     }
     out.save();
     out.setTransform(1, 0, 0, 1, 0, 0);
+    if (slip) {
+      // One more pass in flat ink. A shadow tints it without another full-size canvas.
+      const off = out.canvas.width * 2;
+      out.globalCompositeOperation = darkGround ? 'screen' : 'multiply';
+      out.globalAlpha = lines.strength * 0.8;
+      out.shadowColor = second;
+      out.shadowOffsetX = off + slip * px;
+      out.shadowOffsetY = slip * px * 0.7;
+      out.drawImage(source, -off, 0);
+      out.shadowColor = 'transparent';
+    }
     out.globalAlpha = lines.strength;
     out.globalCompositeOperation = lines.blend === 'normal' ? 'source-over' : lines.blend;
     out.drawImage(source, 0, 0);

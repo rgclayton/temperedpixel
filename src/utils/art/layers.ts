@@ -44,7 +44,9 @@ export interface Finish {
   /** Pen strokes as x, y pairs; x runs 0 to 1 and y uses the same scale */
   sign: number[][];
 }
-export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish }
+/** How hand-made it looks, 0 to 1. At 0 lines are perfectly clean. */
+export interface Feel { hand: number; /** How far the ink colors slip apart, like a screen print */ misprint: number }
+export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish; feel: Feel }
 
 export const MAX_STROKES = 200, MAX_POINTS = 600;
 const plainPhoto: PhotoLook = { use: 'page', x: 0, y: 0, zoom: 1, strength: 1, blend: 'normal', tone: 'original', fade: 'none', fadeAmount: 0.5 };
@@ -53,6 +55,7 @@ const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', fron
 export const plainMix = (): Mix => ({
   layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
   lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
+  feel: { hand: 0, misprint: 0 },
 });
 
 export interface StyleChange { photo: PhotoLook; lines: LineLook; look?: 'beads' | 'lines' | 'cut'; backdrop?: 'flow' | 'contour'; anchor: [number, number] }
@@ -101,7 +104,7 @@ export function parseMix(raw: any): Mix {
       blend: one(blends, v.blend, d.blend), tone: one(tones, v.tone, d.tone), fade: one(fades, v.fade, d.fade), fadeAmount: num(v.fadeAmount, 0, 1, d.fadeAmount),
     };
   }) as Mix['layers'];
-  const l = raw?.lines ?? {}, f = raw?.finish ?? {}, text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 80) : '');
+  const l = raw?.lines ?? {}, f = raw?.finish ?? {}, feel = raw?.feel ?? {}, text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 80) : '');
   return {
     layers,
     lines: { strength: num(l.strength, 0, 1, 1), blend: one(blends, l.blend, 'normal'), front: one(fronts, l.front, 'none'), frontAmount: num(l.frontAmount, 0, 1, 0.4) },
@@ -113,5 +116,6 @@ export function parseMix(raw: any): Mix {
       border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), outside: one(outsides, f.outside, 'art'), title: text(f.title), date: text(f.date),
       sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),
     },
+    feel: { hand: num(feel.hand, 0, 1, 0), misprint: num(feel.misprint, 0, 1, 0) },
   };
 }

@@ -77,7 +77,7 @@ export function plan(recipe: Recipe): Plan {
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
     colors: { bg, inks: recipe.palette.inks, ground: { kind: recipe.ground.kind, angle: recipe.ground.angle, seed: recipe.ground.seed ?? seeds.color, glow }, seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
       ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
-    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish },
+    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish, feel: recipe.feel },
     backdropStrength: recipe.backdropStrength,
     stacked: recipe.pieces !== null,
   };
