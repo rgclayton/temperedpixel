@@ -7,7 +7,7 @@ import { clamp, lerp, rng } from './rng';
 /** For any spot on the page, how far away the picture that shows there comes from. In page units. */
 export interface Bent { cols: number; rows: number; dx: Float32Array; dy: Float32Array }
 
-const STEP = 2.5;
+const STEP = 1.25;
 const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 function flat(w: number, h: number): Bent {
@@ -85,7 +85,9 @@ export function bender({ w, h, groups: first }: Art, { amount: melt, seed }: { a
     // A kaleidoscope has to match all the way round, so only its shapes melt, each one its own way down
     if (!round) {
       const sway = noise(rng(`${seed}:sway`)), lift = noise(rng(`${seed}:lift`)), much = short * 0.055 * melt, k = 2.1 / short;
-      push(bent, 0, 0, w, h, (x, y) => [sway(x * k, y * k) * much, lift(x * k, y * k) * much]);
+      // Eases off at the edges, so nothing is pulled in from past them
+      const ease = (v: number, most: number) => smooth(Math.min(v, most - v) / (much * 3));
+      push(bent, 0, 0, w, h, (x, y) => [sway(x * k, y * k) * much * ease(x, w), lift(x * k, y * k) * much * ease(y, h)]);
     }
     for (const g of order) for (const { x, y, rot } of groups[g].spots) {
       const down = round ? 0 : rot, grown = groups[g].size / first[g].size, key = `${g}:${groups[g].size}:${down}`;
