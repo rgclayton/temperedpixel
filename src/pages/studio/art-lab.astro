@@ -80,7 +80,7 @@ const finish = [
           <p class="note" id="keep-note" data-keep-note>Keep the parts you like. Surprise me changes the rest.</p>
           <details>
             <summary>What each one keeps</summary>
-            <ul class="stack note" role="list">
+            <ul class="stack note keeps" role="list">
               <li><strong>Composition:</strong> where shapes sit, their size and number, the look, the background lines and any shapes you changed by hand.</li>
               <li><strong>Color:</strong> the mood, colors, gradient and grain.</li>
               <li><strong>Shapes:</strong> which shapes are used and the patterns inside them.</li>
@@ -352,6 +352,7 @@ const finish = [
   .color input { width: 52px; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
   .pad { user-select: none; -webkit-user-select: none; width: 100%; color: var(--text); border: 1px solid var(--glass-border); border-radius: 6px; background: var(--bg-card); touch-action: none; cursor: crosshair; }
   .stack { display: grid; gap: 12px; }
+  .keeps { list-style: none; }
   .head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
   .link { padding: 4px 0; border: 0; background: none; font-family: var(--font-body); font-size: 13px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
   .link:hover { color: var(--text); }
