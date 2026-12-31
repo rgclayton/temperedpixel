@@ -5,7 +5,7 @@ import { patternIds, type PatternId } from './patterns';
 import type { PhotoTraits } from './photo';
 import { backgroundOf } from './plan';
 import { clamp, lerp, pick, type Rng } from './rng';
-import { shapeIds, type ShapeId } from './silhouettes';
+import { addOwn, MAX_OWN, shapeIds, silhouettes, type ShapeId } from './silhouettes';
 
 export const looks = { beads: 'Beads and flow', lines: 'Line art', cut: 'Color shapes' } as const;
 export type Look = keyof typeof looks;
@@ -184,6 +184,16 @@ export function paletteFor(mood: MoodId, source: Source, photo: PhotoTraits | nu
   return source === 'photo' ? from : blendPalettes(from, own, colorSeed);
 }
 
+/** Uploaded shapes the recipe uses. Keep this order: it feeds the random picks. */
+export const ownIn = (recipe: Recipe): ShapeId[] =>
+  [...new Set([...recipe.shapes, ...(recipe.pieces ?? []).flatMap((p) => p.shape ?? [])])].filter((id) => !shapeIds.includes(id));
+
+/** The recipe as a file, with the outlines of any uploaded shapes. */
+export function recipeText(recipe: Recipe): string {
+  const own = ownIn(recipe).map((id) => ({ label: silhouettes[id].label, path: silhouettes[id].path }));
+  return JSON.stringify(own.length ? { ...recipe, own } : recipe, null, 2);
+}
+
 /** Check a recipe file from disk. Returns null if it isn't one; clamps numbers that are out of range. */
 export function parseRecipe(text: string): Recipe | null {
   let raw: any;
@@ -200,6 +210,8 @@ export function parseRecipe(text: string): Recipe | null {
   const text8 = (v: unknown) => String(v ?? '').slice(0, 40);
   // Always in our own order: the order feeds the random picks
   const chosen = <T extends string>(all: T[], v: unknown): T[] => (Array.isArray(v) ? all.filter((id) => v.includes(id)) : []);
+  const own = (Array.isArray(raw.own) ? raw.own.slice(0, MAX_OWN + MAX_PIECES) : []).flatMap((v: any): ShapeId[] => { const id = addOwn(v); return id ? [id] : []; });
+  const allShapes = [...shapeIds, ...own];
   const size = fitSize(num(raw.width, MIN_INCHES, MAX_INCHES, 8), num(raw.height, MIN_INCHES, MAX_INCHES, 10));
   const pair = (v: any): [number, number] => [num(v?.[0], 0, 1, 0.5), num(v?.[1], 0, 1, 0.5)];
   const photoRef = (v: any): PhotoRef | null => v ? {
@@ -208,7 +220,7 @@ export function parseRecipe(text: string): Recipe | null {
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
     spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
-    ...(shapeIds.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
+    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
   const ground: Ground = {
@@ -219,7 +231,7 @@ export function parseRecipe(text: string): Recipe | null {
     version: 2, look: raw.look, layout: raw.layout, ground, backdrop: raw.backdrop, backdropStrength: num(raw.backdropStrength, 0, 1, 0.5), mood: raw.mood, ...size,
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
-    ownBackground: raw.ownBackground === true, shapes: chosen(shapeIds, raw.shapes), patterns: chosen(patternIds, raw.patterns),
+    ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns),
     density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5),
     symmetry: Math.round(num(raw.symmetry, 3, 12, 8)), gradient: num(raw.gradient, 0, 1, 0.7),
     texture: num(raw.texture, 0, 1, 0.3), photoAmount: num(raw.photoAmount, 0, 1, 0.6), stop: num(raw.stop, 0, 1, 1),

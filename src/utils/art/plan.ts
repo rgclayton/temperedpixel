@@ -3,7 +3,7 @@ import { patternIds, type PatternId, type PatternOptions } from './patterns';
 import type { Mix } from './layers';
 import type { Backdrop, Ground, Look, Piece, Recipe } from './recipe';
 import { clamp, lerp, pick, range, rng, shuffle, type Rng } from './rng';
-import { flashShapes, shapeIds, type ShapeId } from './silhouettes';
+import { basicShapes, shapeIds, type ShapeId } from './silhouettes';
 
 export interface Spot { x: number; y: number; rot: number }
 export interface Group {
@@ -52,7 +52,7 @@ export function plan(recipe: Recipe): Plan {
   // One shape stream per place, so moving things never changes what they are
   const cast = rng(`${seeds.shapes}:cast`);
   const shapes = recipe.shapes.length ? recipe.shapes : shapeIds;
-  const flash = shapes.filter((id) => flashShapes.includes(id));
+  const flash = shapes.filter((id) => !basicShapes.includes(id));
   const lead = pick(cast, flash.length && cast() < 0.8 ? flash : shapes);
   const others = shuffle(cast, shapes.filter((id) => id !== lead)).slice(0, 3);
   const fits = (ids: PatternId[]) => ids.filter((id) => recipe.look !== 'lines' || id !== 'beads');

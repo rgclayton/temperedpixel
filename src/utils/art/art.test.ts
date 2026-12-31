@@ -3,12 +3,14 @@ import { backgroundStyles, type BackgroundId } from './backdrops';
 import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
 import { addPiece, changePiece, movePiece } from './edit';
+import { backingOf, maskOf, trace } from './own';
 import { patternIds, patterns } from './patterns';
 import { readPhoto } from './photo';
 import { plan, toPieces } from './plan';
 import { withDpi } from './png';
-import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, reroll, type Layout, type Locks } from './recipe';
+import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, recipeText, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
+import { addOwn, shapeIds } from './silhouettes';
 
 const open = { layout: false, color: false, shapes: false, ground: false };
 const make = (layout: Layout) => {
@@ -197,4 +199,42 @@ it('changes only the background when everything else is kept', () => {
   expect(is.art.groups).toEqual(was.art.groups);
   expect(is.colors.inks).toEqual(was.colors.inks);
   expect(next.backdrop).not.toBe(now.backdrop);
+});
+
+describe('uploaded shapes', () => {
+  const W = 200;
+  /** Black ring at 100,100 on white, with a pale shadow and a stray dot */
+  const ring = (clear: boolean) => Uint8ClampedArray.from({ length: W * W * 4 }, (_, i) => {
+    const x = (i >> 2) % W, y = (i >> 2) / W | 0, d = Math.hypot(x - 100, y - 100), dot = x < 12 && x > 9 && y < 12 && y > 9;
+    const ink = (d < 60 && d > 25) || dot, shade = !ink && Math.hypot(x - 110, y - 110) < 60 && d >= 60;
+    if (i % 4 === 3) return !clear || ink ? 255 : shade ? 60 : 0;
+    return ink ? 0 : clear ? 0 : shade ? 205 : 255;
+  });
+  const traced = (data: Uint8ClampedArray) => {
+    const backing = backingOf(data, W, W);
+    return typeof backing === 'string' ? backing : trace(maskOf(data, W, W, backing), W, W);
+  };
+
+  it.each([['transparent', true], ['white', false]])('traces a graphic on a %s background, keeping holes and dropping specks and shadows', (_, clear) => {
+    const result = traced(ring(clear));
+    if (!result || typeof result === 'string') throw new Error('Nothing traced');
+    expect(result.path.match(/M/g)).toHaveLength(2);
+    [40, 40, 160, 160].forEach((v, i) => expect(Math.abs(result.box[i] - v)).toBeLessThan(2));
+  });
+
+  it('says why a file has no usable shape', () => {
+    expect(traced(new Uint8ClampedArray(W * W * 4))).toBe('empty');
+    expect(traced(new Uint8ClampedArray(W * W * 4).fill(255))).toBe('empty');
+    const r = rng('busy');
+    expect(traced(Uint8ClampedArray.from({ length: W * W * 4 }, (_, i) => (i % 4 === 3 ? 255 : r() * 255)))).toBe('busy');
+  });
+
+  it('travels inside the recipe, and is dropped when damaged', () => {
+    const id = addOwn({ label: 'Kite', path: 'M100 0L200 100L100 300L0 100Z' })!;
+    const recipe = addPiece({ ...make('group'), shapes: ['skull', id] }, id), file = recipeText(recipe);
+    expect(parseRecipe(file)).toEqual(recipe);
+    const broken = parseRecipe(file.replace('M100 0L', 'M100 0<script>L'))!;
+    expect(broken.shapes).toEqual(['skull']);
+    expect(plan(broken).art.groups.every((g) => shapeIds.includes(g.shape))).toBe(true);
+  });
 });

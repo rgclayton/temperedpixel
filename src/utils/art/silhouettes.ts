@@ -1,3 +1,5 @@
+import { rng } from './rng';
+
 type Box = [number, number, number, number];
 interface Silhouette {
   label: string;
@@ -73,11 +75,30 @@ const shapes = {
   coffin: { label: 'Coffin', box: [38, 6, 162, 196], path: 'M70,6 H130 L162,66 L134,196 H66 L38,66Z M95,40 h10 v20 h18 v10 h-18 v52 h-10 v-52 h-18 v-10 h18Z' },
 } satisfies Record<string, Silhouette>;
 
-export type ShapeId = keyof typeof shapes;
-export const silhouettes: Record<ShapeId, Silhouette> = shapes;
+export type ShapeId = keyof typeof shapes | `own-${string}`;
+/** Built-in shapes, plus uploaded ones added by `addOwn` */
+export const silhouettes: Record<ShapeId, Silhouette> = { ...shapes };
+/** Built-in shapes only */
 export const shapeIds = Object.keys(shapes) as ShapeId[];
 export const basicShapes: ShapeId[] = ['circle', 'ring', 'triangle', 'square', 'hexagon', 'star', 'moon'];
 export const flashShapes = shapeIds.filter((id) => !basicShapes.includes(id));
+
+/** An uploaded shape, as saved in a recipe */
+export interface ShapeFile { label: string; path: string }
+export const MAX_OWN = 24;
+const MAX_PATH = 60_000;
+
+/** Check an uploaded shape and make it usable. Its id comes from the outline, so it's the same in every recipe. */
+export function addOwn(raw: any): ShapeId | null {
+  const path = raw?.path;
+  if (typeof path !== 'string' || path.length > MAX_PATH || !/^(M\d{1,5} \d{1,5}(L\d{1,5} \d{1,5}){2,}Z)+$/.test(path)) return null;
+  const n = path.match(/\d+/g)!.map(Number), box: Silhouette['box'] = [Infinity, Infinity, -Infinity, -Infinity];
+  n.forEach((v, i) => { box[i % 2] = Math.min(box[i % 2], v); box[2 + (i % 2)] = Math.max(box[2 + (i % 2)], v); });
+  if (box[2] - box[0] < 1 || box[3] - box[1] < 1) return null;
+  const r = rng(path), id: ShapeId = `own-${[r(), r()].map((v) => Math.floor(v * 36 ** 6).toString(36)).join('')}`;
+  silhouettes[id] ??= { label: String(raw.label ?? '').trim().slice(0, 30) || 'My shape', path, box };
+  return id;
+}
 
 /** Left antler: start point, curves and base width; mirrored for the right. */
 const branches: [number, number, number, number[][]][] = [

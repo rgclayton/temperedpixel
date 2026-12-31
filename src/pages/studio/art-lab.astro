@@ -100,6 +100,8 @@ const shapeGroups = [
                   {g.ids.map((id) => <button type="button" class="chip" data-pick="shapes" data-id={id} aria-pressed="false">{silhouettes[id].label}</button>)}
                 </div>
               ))}
+              <div class="chips" role="group" aria-label="Your shapes" data-own-pool hidden></div>
+              <button type="button" class="link start" data-own-add="pool">Add your own shape</button>
               <div class="stack" data-only="patterns">
                 <div class="head"><h2 class="label">Patterns it can use</h2><button type="button" class="link" data-clear="patterns" aria-label="Clear patterns" hidden>Clear</button></div>
                 <div class="chips" role="group" aria-label="Patterns">
@@ -221,7 +223,12 @@ const shapeGroups = [
             </div>
           </details>
           <h3 class="label" id="one-shape" tabindex="-1">One shape at a time</h3>
-          <button type="button" class="btn" data-piece-add>Add a shape</button>
+          <div class="row pair">
+            <button type="button" class="btn" data-piece-add>Add a shape</button>
+            <button type="button" class="btn" data-own-add="canvas">Add your own</button>
+          </div>
+          <input type="file" accept="image/svg+xml,image/png,image/webp,image/jpeg,.svg" multiple data-own-file hidden />
+          <p class="note">Your own can be an SVG or PNG: one solid graphic on a transparent or white background. It stays on this device.</p>
           <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
           <p class="note" data-only="no-piece">Click a shape on the canvas to change or delete just that one.</p>
           <div class="stack" data-only="piece" hidden>
@@ -229,6 +236,7 @@ const shapeGroups = [
             <div class="chips" role="group" aria-labelledby="piece-name">
               {shapeIds.map((id) => <button type="button" class="chip" data-piece-to={id} aria-pressed="false">{silhouettes[id].label}</button>)}
             </div>
+            <div class="chips" role="group" aria-label="Your shapes" data-own-piece hidden></div>
             <label class="field"><span class="label">Its pattern</span>
               <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
             <div class="row">
@@ -308,7 +316,7 @@ const shapeGroups = [
             <button type="button" class="btn quiet" data-recipe-open>Open recipe</button>
           </div>
           <input type="file" accept="application/json,.json" data-recipe hidden />
-          <p class="note">A recipe is a small file that recreates this exact piece.</p>
+          <p class="note">A recipe is a small file that recreates this exact piece, including your own shapes.</p>
         </div>
       </section>
     </div>
@@ -393,6 +401,9 @@ const shapeGroups = [
   .link:hover { color: var(--text); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .row, .locks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pair .btn { flex: 1; }
+  .chips :global(.own) { display: inline-flex; gap: 2px; max-width: 100%; }
+  .chips :global(.own > :last-child) { padding: 0 11px; }
   .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
   .field { display: grid; gap: 6px; }
 

@@ -5,10 +5,11 @@ import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
 import { patternIds } from './patterns';
 import { describePhoto, readPhoto, type PhotoTraits } from './photo';
+import { isSvg, readShape } from './own';
 import { backgroundOf, plan, toPieces, type Plan } from './plan';
 import { withDpi } from './png';
-import { DPI, firstRecipe, fitSize, keepGround, layouts, looks, paletteFor, MAX_PIECES, parseRecipe, reroll, restyle, type Locks, type Recipe, type Wishes } from './recipe';
-import { shapeIds, silhouettes, type ShapeId } from './silhouettes';
+import { DPI, firstRecipe, fitSize, keepGround, layouts, looks, paletteFor, MAX_PIECES, ownIn, parseRecipe, recipeText, reroll, restyle, type Locks, type Recipe, type Wishes } from './recipe';
+import { addOwn, MAX_OWN, shapeIds, silhouettes, type ShapeId } from './silhouettes';
 
 interface Photo { name: string; bitmap: ImageBitmap; traits: PhotoTraits }
 type Pair = [Photo | null, Photo | null];
@@ -19,6 +20,7 @@ const BUILD_MS = 2600;
 const MAX_KEPT = 12;
 const MAX_UNDO = 60;
 const SIGN_KEY = 'art-lab-signature';
+const SHAPES_KEY = 'art-lab-shapes';
 const GUIDE_KEY = 'art-lab-guide-seen';
 const PREVIEW_EDGE = 1600;
 /** Marks drawn between clock checks */
@@ -54,6 +56,8 @@ export function startLab(root: HTMLElement) {
   let selected: number | null = null;
   /** What Surprise me may draw from. Doesn't touch the piece on screen. */
   let pool: { shapes: ShapeId[]; patterns: Recipe['patterns'] } = { shapes: [], patterns: [] };
+  /** Uploaded shapes on offer. Art keeps using one after it leaves this list. */
+  let mine: ShapeId[] = [];
   let live: { plan: Plan; painter: Painter; canvas: HTMLCanvasElement } | null = null;
   let past: State[] = [];
   let last: State | null = null;
@@ -263,7 +267,7 @@ export function startLab(root: HTMLElement) {
     $('[data-bg-name]').textContent = kind === 'solid' ? 'Background color' : 'Color 1';
     $('[data-only="backdrop"]').hidden = recipe.backdrop === 'none';
     $('[data-only="kaleidoscope"]').hidden = recipe.layout !== 'kaleidoscope';
-    const count = (n: number, word: string) => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : `any ${word}`);
+    const count = (n: number, word: string) => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : `any ${word === 'shape' && mine.length ? 'built-in ' : ''}${word}`);
     $('[data-pool-now]').textContent = `Now: ${count(pool.shapes.length, 'shape')}, ${count(pool.patterns.length, 'pattern')}.`;
     $('[data-only="patterns"]').hidden = lookSel.value === 'beads';
     $('[data-pick="patterns"][data-id="beads"]').hidden = lookSel.value === 'lines';
@@ -365,6 +369,97 @@ export function startLab(root: HTMLElement) {
     $<HTMLButtonElement>('[data-piece-do="back"]').disabled = selected === 0;
     $<HTMLButtonElement>('[data-piece-do="front"]').disabled = selected === art.groups.length - 1;
   }
+
+  /* ---------- Uploaded shapes ---------- */
+
+  const shapeInput = $<HTMLInputElement>('[data-own-file]');
+  type ShapeAim = 'canvas' | 'pool' | 'new';
+  let shapeAim: ShapeAim = 'canvas';
+  function pickShape(to: ShapeAim) { shapeAim = to; shapeInput.click(); }
+
+  function setMine(ids: ShapeId[]) {
+    mine = [...new Set(ids)];
+    pool.shapes = pool.shapes.filter((id) => shapeIds.includes(id) || mine.includes(id));
+    // Copies of a built-in button carry its styles and state
+    const chip = (sel: string, id: ShapeId) => {
+      const el = $(sel).cloneNode() as HTMLElement;
+      el.textContent = silhouettes[id].label;
+      return el;
+    };
+    $('[data-own-pool]').replaceChildren(...mine.map((id) => {
+      const pick = chip('[data-pick="shapes"]', id), drop = pick.cloneNode() as HTMLElement, both = document.createElement('span');
+      pick.dataset.id = id;
+      pick.addEventListener('click', () => toggleShape(id));
+      drop.removeAttribute('data-pick');
+      drop.removeAttribute('data-id');
+      drop.removeAttribute('aria-pressed');
+      drop.textContent = '✕';
+      drop.setAttribute('aria-label', `Remove ${silhouettes[id].label} from your shapes`);
+      drop.addEventListener('click', () => {
+        setMine(mine.filter((x) => x !== id));
+        syncControls();
+        $('[data-own-add="pool"]').focus();
+        say(`${silhouettes[id].label} removed from your shapes. Art that uses it keeps it.`);
+      });
+      both.className = 'own';
+      both.append(pick, drop);
+      return both;
+    }));
+    $('[data-own-piece]').replaceChildren(...mine.map((id) => {
+      const to = chip('[data-piece-to]', id);
+      to.dataset.pieceTo = id;
+      to.addEventListener('click', () => changeShape(id));
+      return to;
+    }));
+    for (const el of all('[data-own-pool], [data-own-piece]')) el.hidden = !mine.length;
+    try { localStorage.setItem(SHAPES_KEY, JSON.stringify(mine.map((id) => ({ label: silhouettes[id].label, path: silhouettes[id].path })))); } catch { /* storage is off or full; they last until the page closes */ }
+  }
+
+  async function addShapes(files: File[], to: ShapeAim) {
+    say(files.length > 1 ? 'Tracing your shapes…' : 'Tracing your shape…');
+    await frame();
+    const added: ShapeId[] = [], notes: string[] = [];
+    for (const file of files) {
+      if (mine.length + added.length >= MAX_OWN) { notes.push(`You can keep ${MAX_OWN} shapes. Remove one to add another.`); break; }
+      try {
+        const shape = await readShape(file), id = addOwn(shape);
+        if (!id) throw new Error(`${file.name} is too detailed. Try a simpler version.`);
+        added.push(id);
+        if (shape.note) notes.push(`${silhouettes[id].label} ${shape.note}`);
+      } catch (e) { notes.push((e as Error).message); }
+    }
+    if (!added.length) { say(notes.join(' ')); return; }
+    setMine([...mine, ...added]);
+    const names = [...new Set(added)].map((id) => silhouettes[id].label).join(', ');
+    if (to === 'new') {
+      anything();
+      pool = { shapes: [...new Set(added)], patterns: [] };
+      surprise();
+      notes.unshift(`Set up for art from ${names}. Press Surprise me for more, or pick Anything goes in the guide to clear the limits.`);
+    } else if (to === 'pool') {
+      pool.shapes = [...shapeIds, ...mine].filter((id) => pool.shapes.includes(id) || added.includes(id));
+      syncControls();
+      notes.unshift(`${names} added and picked for the next Surprise me.`);
+    } else {
+      let next = recipe;
+      for (const id of new Set(added)) if (toPieces(next).length < MAX_PIECES) next = addPiece(next, id);
+      if (next === recipe) { syncControls(); notes.unshift(`${names} added to your shapes, but this piece is full. Delete a shape first, or change one to it.`); }
+      else {
+        selected = next.pieces!.length - 1;
+        tool = 'shapes';
+        accept(next);
+        notes.unshift(`${names} added. Drag it into place. To have Surprise me use it, pick it under Limit what Surprise me uses.`);
+      }
+    }
+    say(notes.join(' '));
+  }
+  shapeInput.addEventListener('change', () => {
+    const files = [...(shapeInput.files ?? [])];
+    shapeInput.value = '';
+    if (files.length) void addShapes(files, shapeAim);
+  });
+  for (const btn of all('[data-own-add]')) btn.addEventListener('click', () => pickShape(btn.dataset.ownAdd as ShapeAim));
+
   const accept = (next: Recipe) => { recipe = next; tweak(); };
   $('[data-piece-jump]').addEventListener('click', () => {
     const title = $('#one-shape'), header = $('[data-surprise]').closest<HTMLElement>('.group')!;
@@ -379,9 +474,8 @@ export function startLab(root: HTMLElement) {
     if (selected !== null) tool = 'shapes';
     syncControls();
   });
-  for (const chip of all('[data-piece-to]')) chip.addEventListener('click', () => {
-    if (selected !== null) accept(changePiece(recipe, selected, { shape: chip.dataset.pieceTo as ShapeId }));
-  });
+  function changeShape(shape: ShapeId) { if (selected !== null) accept(changePiece(recipe, selected, { shape })); }
+  for (const chip of all('[data-piece-to]')) chip.addEventListener('click', () => changeShape(chip.dataset.pieceTo as ShapeId));
   $('[data-piece-add]').addEventListener('click', () => {
     const from = pool.shapes.length ? pool.shapes : shapeIds, used = plan(recipe).art.groups.map((g) => g.shape);
     const fresh = from.filter((id) => !used.includes(id)), list = fresh.length ? fresh : from;
@@ -516,12 +610,12 @@ export function startLab(root: HTMLElement) {
     if (input.dataset.dial === 'symmetry') recipe.pieces = null;
     void preview();
   });
+  const toggle = <T extends string>(ids: T[], on: T[], id: string) => ids.filter((x) => (x === id) !== on.includes(x));
+  function toggleShape(id: string) { pool.shapes = toggle([...shapeIds, ...mine], pool.shapes, id); syncControls(); }
   for (const chip of all('[data-pick]')) chip.addEventListener('click', () => {
     const { pick, id } = chip.dataset;
-    const toggle = <T extends string>(ids: T[], on: T[]) => ids.filter((x) => (x === id) !== on.includes(x));
-    if (pick === 'shapes') pool.shapes = toggle(shapeIds, pool.shapes);
-    else pool.patterns = toggle(patternIds, pool.patterns);
-    syncControls();
+    if (pick === 'shapes') toggleShape(id!);
+    else { pool.patterns = toggle(patternIds, pool.patterns, id!); syncControls(); }
   });
   for (const btn of all('[data-clear]')) btn.addEventListener('click', () => {
     const kind = btn.dataset.clear as 'shapes' | 'patterns';
@@ -794,7 +888,8 @@ export function startLab(root: HTMLElement) {
     e.preventDefault();
     stage.classList.remove('dropping');
     const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
-    if (file) void addPhoto(file);
+    if (file && isSvg(file)) void addShapes([file], 'canvas');
+    else if (file) void addPhoto(file);
     else say('Drop an image file, such as a JPEG or PNG.');
   });
 
@@ -841,6 +936,7 @@ export function startLab(root: HTMLElement) {
       styleSel.value = 'fade';
       pickPhoto(null);
     },
+    shape() { pickShape('new'); },
     recolor() {
       setKeep('layout', 'shapes');
       moodSel.value = 'any';
@@ -904,7 +1000,7 @@ export function startLab(root: HTMLElement) {
   saveBtn.addEventListener('click', () => void savePrint());
 
   $('[data-recipe-save]').addEventListener('click', () => {
-    download(new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' }), `${fileName(recipe)}.json`);
+    download(new Blob([recipeText(recipe)], { type: 'application/json' }), `${fileName(recipe)}.json`);
     say(recipe.photo ? 'Recipe saved. Keep your photos too: the recipe only stores their names.' : 'Recipe saved.');
   });
   const recipeInput = $<HTMLInputElement>('[data-recipe]');
@@ -916,6 +1012,7 @@ export function startLab(root: HTMLElement) {
     const opened = parseRecipe(await file.text());
     if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
     recipe = opened;
+    setMine([...mine, ...ownIn(opened)]);
     pool = { shapes: [...opened.shapes], patterns: [...opened.patterns] };
     photos = [photos[0]?.name === recipe.photo?.name ? photos[0] : null, photos[1]?.name === recipe.photo2?.name ? photos[1] : null];
     layer = 0;
@@ -929,6 +1026,10 @@ export function startLab(root: HTMLElement) {
     void show({ keep: true });
   });
 
+  try {
+    const saved = JSON.parse(localStorage.getItem(SHAPES_KEY) ?? '[]');
+    setMine((Array.isArray(saved) ? saved : []).flatMap((v) => addOwn(v) ?? []));
+  } catch { setMine([]); }
   syncControls();
   void show({ animate: true, keep: true });
 }
