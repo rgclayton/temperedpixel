@@ -85,6 +85,8 @@ export interface Recipe extends Mix {
   chaos: number;
   /** How far apart near and far shapes are. 0 is flat. */
   depth: number;
+  /** How much the shapes drip and the page sways. 0 is solid. */
+  melt: number;
   symmetry: number;
   gradient: number;
   texture: number;
@@ -111,7 +113,7 @@ export function firstRecipe(r: Rng = Math.random): Recipe {
     version: 2, look: 'beads', layout: 'hero', ground: { kind: 'mood', angle: 90 }, backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
     seeds: { layout: seed(r), color: seed(r), shapes: seed(r) },
     palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [], tinyToo: true,
-    density: 0.6, scale: 0.5, chaos: 0.4, depth: 0, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
+    density: 0.6, scale: 0.5, chaos: 0.4, depth: 0, melt: 0, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
     anchor: [0.5, 0.5], pieces: null, ...plainMix(),
   };
   return reroll(base, { layout: false, color: false, shapes: false, ground: false }, anything, null, r);
@@ -147,6 +149,7 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.anchor = [0.5, 0.5];
     next.pieces = null;
     next.strokes = now.strokes.filter((s) => s.on !== 'lines');
+    next.warps = [];
     // Beads would hide a photo that fills the shapes
     if (locks.ground && photo && wishes.look === 'any' && next.look === 'beads' && next.layers.some((l) => l.use === 'shape')) next.look = 'lines';
     if (photo && !locks.ground) Object.assign(next, restyle(next, wishes.style === 'any' ? randomStyle(photo, r) : wishes.style, photo, wishes.look === 'any', r));
@@ -244,7 +247,7 @@ export function parseRecipe(text: string): Recipe | null {
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
     ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns), tinyToo: raw.tinyToo === true,
-    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5), depth: num(raw.depth, 0, 1, 0),
+    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5), depth: num(raw.depth, 0, 1, 0), melt: num(raw.melt, 0, 1, 0),
     symmetry: Math.round(num(raw.symmetry, 3, 12, 8)), gradient: num(raw.gradient, 0, 1, 0.7),
     texture: num(raw.texture, 0, 1, 0.3), photoAmount: num(raw.photoAmount, 0, 1, 0.6), stop: num(raw.stop, 0, 1, 1),
     photo: photoRef(raw.photo), photo2: photoRef(raw.photo2), anchor: pair(raw.anchor), pieces, ...parseMix(raw),

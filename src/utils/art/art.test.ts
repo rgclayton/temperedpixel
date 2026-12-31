@@ -13,6 +13,7 @@ import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, recip
 import { rng } from './rng';
 import { addOwn, shapeIds } from './silhouettes';
 import { variations } from './vary';
+import { bender, landing, sourceOf } from './warp';
 
 const open = { layout: false, color: false, shapes: false, ground: false };
 const make = (layout: Layout) => {
@@ -363,5 +364,30 @@ describe('tiny shapes', () => {
     const id = addOwn({ label: 'Bit', path: 'M0 0L90 0L45 80Z' })!, base = changePiece(make('hero'), 0, { pattern: 'tiny', tiny: id });
     expect(JSON.parse(recipeText(base)).own).toHaveLength(1);
     expect(parseRecipe(recipeText(base))!.pieces![0].tiny).toBe(id);
+  });
+});
+
+describe('melt and warp', () => {
+  const recipe = make('hero'), { art, melt } = plan(recipe);
+  const swirl = { kind: 'right' as const, size: 0.5, pts: Array<number>(16).fill(0.5) };
+
+  it('leaves the page alone until used, and changes only what is under the brush', () => {
+    const bends = bender(art, melt, [], []), still = bends.melted(art.groups, []);
+    expect(still.dx.some(Boolean) || still.dy.some(Boolean)).toBe(false);
+    const bent = bends.brushed(still, [swirl]);
+    expect(sourceOf(bent, 5, 5)).toEqual([5, 5]);
+    expect(sourceOf(bent, art.w / 2 + 40, art.h / 2)[1]).not.toBeCloseTo(art.h / 2, 0);
+  });
+
+  it('finds where a bent spot shows, so clicks and handles line up', () => {
+    const bends = bender(art, melt, [], []), bent = bends.brushed(bends.melted(art.groups, []), [swirl]);
+    const from: [number, number] = [art.w / 2 + 60, art.h / 2 - 30], [x, y] = sourceOf(bent, ...landing(bent, ...from));
+    expect(Math.hypot(x - from[0], y - from[1])).toBeLessThan(1);
+  });
+
+  it('stays in the recipe file, and drops damaged warps', () => {
+    const file = recipeText({ ...recipe, melt: 0.4, warps: [swirl] });
+    expect(parseRecipe(file)).toMatchObject({ melt: 0.4, warps: [swirl] });
+    expect(parseRecipe(file.replace('"right"', '"nope"'))!.warps).toEqual([]);
   });
 });

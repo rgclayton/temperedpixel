@@ -37,7 +37,7 @@ export interface Colors {
   ids: number[];
   beads: boolean[];
 }
-export interface Plan { /** How close each shape is, 0 to 1. Null when the piece is flat. */ near: number[] | null; depth: number; look: Look; art: Art; colors: Colors; mix: Mix; /** How bold the background pattern is; 0.5 is its usual look */ backdropStrength: number; /** Shapes were moved by hand, so they may overlap */ stacked: boolean }
+export interface Plan { /** How close each shape is, 0 to 1. Null when the piece is flat. */ near: number[] | null; depth: number; melt: { amount: number; seed: string }; look: Look; art: Art; colors: Colors; mix: Mix; /** How bold the background pattern is; 0.5 is its usual look */ backdropStrength: number; /** Shapes were moved by hand, so they may overlap */ stacked: boolean }
 
 /** Short side in units. Very long canvases get a smaller one, to cap the work. */
 const SHORT = 600, MOST = 700_000;
@@ -79,11 +79,11 @@ export function plan(recipe: Recipe): Plan {
   });
   const { bg, glow } = backgroundOf(recipe);
   return {
-    near, depth: recipe.depth, look: recipe.look,
+    near, depth: recipe.depth, melt: { amount: recipe.melt, seed: seeds.shapes }, look: recipe.look,
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
     colors: { bg, inks: recipe.palette.inks, ground: { kind: recipe.ground.kind, angle: recipe.ground.angle, seed: recipe.ground.seed ?? seeds.color, glow }, seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
       ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
-    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish, feel: recipe.feel, focus: recipe.focus },
+    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, warps: recipe.warps, finish: recipe.finish, feel: recipe.feel, focus: recipe.focus },
     backdropStrength: recipe.backdropStrength,
     stacked: recipe.pieces !== null,
   };

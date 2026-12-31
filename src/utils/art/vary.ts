@@ -56,6 +56,7 @@ export function variations(now: Recipe, locks: Locks, wishes: Wishes, photo: Pho
       next.layout = layout() ?? now.layout;
       next.anchor = [0.5, 0.5];
       next.strokes = next.strokes.filter((s) => s.on !== 'lines');
+      next.warps = [];
       if (next.layout === 'kaleidoscope') next.symmetry = 5 + Math.floor(r() * 8);
       changes.push(next.layout === now.layout ? 'New arrangement' : layouts[next.layout]);
     }

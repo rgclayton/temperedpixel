@@ -35,6 +35,10 @@ export interface PhotoLook {
 export interface LineLook { strength: number; blend: Blend; front: keyof typeof fronts; frontAmount: number }
 /** Fade brush. Points are x, y pairs: shares of the photo, or of the page for lines. */
 export interface Stroke { on: 'photo' | 'photo2' | 'lines'; back: boolean; size: number; pts: number[] }
+/** What the warp brush can do */
+export const warpKinds = { push: 'Stretch', right: 'Swirl right', left: 'Swirl left', drip: 'Drip', swell: 'Swell', pinch: 'Pinch', back: 'Put back' } as const;
+/** Warp brush. Points are x, y pairs, as shares of the page; size is a share of its short side. */
+export interface Warp { kind: keyof typeof warpKinds; size: number; pts: number[] }
 export interface Finish {
   border: keyof typeof borders;
   borderSize: number;
@@ -48,15 +52,15 @@ export interface Finish {
 export interface Feel { hand: number; /** How far the ink colors slip apart, like a screen print */ misprint: number; /** Which way they slip, in degrees clockwise from right */ angle: number }
 /** Where the eye should land. Things get quieter away from it. */
 export interface Focus { /** Share of the page */ at: [number, number]; /** 0 is off */ amount: number; size: number }
-export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish; feel: Feel; focus: Focus }
+export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; warps: Warp[]; finish: Finish; feel: Feel; focus: Focus }
 
-export const MAX_STROKES = 200, MAX_POINTS = 600;
+export const MAX_STROKES = 200, MAX_POINTS = 600, MAX_WARPS = 60;
 const plainPhoto: PhotoLook = { use: 'page', x: 0, y: 0, zoom: 1, strength: 1, blend: 'normal', tone: 'original', fade: 'none', fadeAmount: 0.5 };
 const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', frontAmount: 0.4 };
 
 export const plainMix = (): Mix => ({
   layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
-  lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
+  lines: { ...plainLines }, strokes: [], warps: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
   feel: { hand: 0, misprint: 0, angle: 35 }, focus: { at: [0.5, 0.5], amount: 0, size: 0.4 },
 });
 
@@ -113,6 +117,10 @@ export function parseMix(raw: any): Mix {
     strokes: list(raw?.strokes).slice(0, MAX_STROKES)
       .filter((s) => ['photo', 'photo2', 'lines'].includes(s?.on))
       .map((s): Stroke => ({ on: s.on, back: s.back === true, size: num(s.size, 0.001, 3, 0.1), pts: points(s.pts, -5, 5) }))
+      .filter((s) => s.pts.length),
+    warps: list(raw?.warps).slice(0, MAX_WARPS)
+      .filter((s) => typeof s?.kind === 'string' && Object.hasOwn(warpKinds, s.kind))
+      .map((s): Warp => ({ kind: s.kind, size: num(s.size, 0.03, 1, 0.3), pts: points(s.pts, -1, 2) }))
       .filter((s) => s.pts.length),
     finish: {
       border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), outside: one(outsides, f.outside, 'art'), title: text(f.title), date: text(f.date),

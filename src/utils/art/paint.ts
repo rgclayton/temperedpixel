@@ -3,11 +3,12 @@ import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './colo
 import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
 import { fieldFrom, noise, type Field } from './field';
 import { again, drawInk, fine, handOf, ink, ringOf, scratches, type Inked } from './ink';
-import type { PhotoLook, Stroke } from './layers';
+import type { PhotoLook, Stroke, Warp } from './layers';
 import { patterns, TINY, tinyFrom, type Bead, type Mark, type Tiny } from './patterns';
 import { readable, type Art, type Colors, type Plan } from './plan';
-import { lerp, pick, rng } from './rng';
+import { clamp, lerp, pick, rng } from './rng';
 import { fillSilhouette, halfExtent, stampSilhouette, type ShapeId } from './silhouettes';
+import { bender, drawBent, landing, sourceOf, type Bent } from './warp';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -21,6 +22,11 @@ export interface Painter {
   finish: () => void;
   /** Redraw the photos and fades under the same lines, for dragging and brushing */
   reframe: (shown: Shown[], strokes: Stroke[]) => void;
+  /** Bend the finished picture again, for the warp brush */
+  rewarp: (warps: Warp[]) => void;
+  /** The spot in the drawing that shows at a spot on the page, and the other way round */
+  source: (x: number, y: number) => [number, number];
+  landing: (x: number, y: number) => [number, number];
   /** Pick up one shape. Call the result to redraw it moved, sized and turned about a point. */
   lift: (group: number) => (move: Move) => void;
 }
@@ -130,8 +136,18 @@ const brightness = (c: Rgb) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 
 /* ---------- Painting ---------- */
 
-/** Paints a plan at any size: `px` is pixels per unit, so preview and print differ only in sharpness. */
-export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
+/** Most pixels to draw when a print is drawn oversized */
+const ROOM = 64e6;
+
+/**
+ * Paints a plan at any size: `px` is pixels per unit, so preview and print differ only in sharpness.
+ * With `sharp`, bent pieces are drawn oversized first, so stretched parts don't blur.
+ */
+export function createPainter(page: Ctx, { near, depth, melt, look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, scale: number, { guide: photo, shown }: Photos, sharp = false): Painter {
+  const { width: pageWide, height: pageHigh } = page.canvas, bending = melt.amount > 0 || set.warps.length > 0;
+  const px = bending && sharp ? scale * clamp(Math.sqrt(ROOM / (pageWide * pageHigh)), 1, 2) : scale;
+  // Bent pieces are drawn flat first, then copied to the page
+  let out = bending ? sheet((pageWide * px) / scale, (pageHigh * px) / scale)[1] : page;
   const { w, h, groups } = art, r = rng(`${colors.seed}:paint`), { lines, feel, focus } = set;
   const all = [...colors.bg, ...colors.inks], light = (c: string) => hexToLab(c)[0];
   const dark = mix(all.reduce((a, b) => (light(a) < light(b) ? a : b)), '#120c1c', 0.55);
@@ -544,10 +560,18 @@ export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: s
     out.drawImage(source, 0, 0);
     out.restore();
   };
+  const bends = bender(art, melt, marks.groups.map((g) => g.field), colors.ids);
+  let warps = set.warps, melted: Bent | null = null, bent: Bent | null = null;
+  const show = () => {
+    if (out === page) return;
+    melted ??= bends.melted(groups, order);
+    drawBent(page, out.canvas, (bent ??= bends.brushed(melted, warps)), scale);
+  };
   const wrapUp = () => {
-    out.setTransform(px, 0, 0, px, 0, 0);
-    finishing(out, w, h, px, set.finish, tints, () => background(out, w, h, colors));
-    grain(out, w, h, colors.texture, colors.seed);
+    show();
+    page.setTransform(scale, 0, 0, scale, 0, 0);
+    finishing(page, w, h, scale, set.finish, tints, () => background(page, w, h, colors));
+    grain(page, w, h, colors.texture, colors.seed);
   };
   const redraw = (keep: (group: number) => boolean) => {
     const before = ctx;
@@ -569,6 +593,13 @@ export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: s
     return false;
   };
   let ground0: HTMLCanvasElement | null = null, whole: HTMLCanvasElement | null = null;
+  const repaint = (layers: Shown[], strokes: Stroke[]) => {
+    whole ??= redraw(() => true);
+    base(layers);
+    mask = lineMask(layers, art, tints, lines.front, lines.frontAmount, strokes.filter((s) => s.on === 'lines'));
+    shade(started);
+    paste(whole, false);
+  };
   return {
     total,
     draw(from, to) {
@@ -581,11 +612,12 @@ export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: s
       }
     },
     refresh() {
-      if (!layered) return;
+      if (!layered) { show(); return; }
       if (ground0) out.drawImage(ground0, 0, 0, w, h);
       else { const [canvas, c] = sheet(out.canvas.width, out.canvas.height); c.drawImage(out.canvas, 0, 0); ground0 = canvas; }
       shade(started);
       paste(ctx.canvas, false);
+      show();
     },
     finish() {
       if (layered) {
@@ -596,16 +628,23 @@ export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: s
       wrapUp();
     },
     reframe(layers, strokes) {
-      whole ??= redraw(() => true);
-      base(layers);
-      mask = lineMask(layers, art, tints, lines.front, lines.frontAmount, strokes.filter((s) => s.on === 'lines'));
-      shade(started);
-      paste(whole, false);
+      repaint(layers, strokes);
       wrapUp();
     },
+    rewarp(next) {
+      if (out === page) {
+        out = sheet(pageWide, pageHigh)[1];
+        repaint(shown, set.strokes);
+      }
+      warps = next;
+      bent = null;
+      wrapUp();
+    },
+    source: (x, y) => (bent ? sourceOf(bent, x, y) : [x, y]),
+    landing: (x, y) => (bent ? landing(bent, x, y) : [x, y]),
     lift(group) {
       const rest = redraw((g) => g !== group), one = redraw((g) => g === group);
-      return ({ about: [ax, ay], dx, dy, scale, turn }) => {
+      return ({ about: [ax, ay], dx, dy, scale: grow, turn }) => {
         base(shown);
         shade((g) => g !== group && started(g));
         const c = layer();
@@ -613,11 +652,17 @@ export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: s
         c.drawImage(rest, 0, 0);
         c.translate((ax + dx) * px, (ay + dy) * px);
         c.rotate(turn);
-        c.scale(scale, scale);
+        c.scale(grow, grow);
         c.translate(-ax * px, -ay * px);
         if (casts) { c.save(); c.scale(px, px); for (const spot of groups[group].spots) casts[group](c, spot); c.restore(); }
         c.drawImage(one, 0, 0);
         paste(c.canvas, false);
+        if (melt.amount) {
+          const cos = Math.cos(turn) * grow, sin = Math.sin(turn) * grow;
+          bent = bends.brushed(bends.melted(groups.map((g, i) => (i !== group ? g : {
+            ...g, size: g.size * grow, spots: g.spots.map(({ x, y, rot }) => ({ x: ax + dx + (x - ax) * cos - (y - ay) * sin, y: ay + dy + (x - ax) * sin + (y - ay) * cos, rot: rot + turn })),
+          })), order), warps);
+        }
         wrapUp();
       };
     },

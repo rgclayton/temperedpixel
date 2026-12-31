@@ -1,12 +1,12 @@
 import { photoRect, type Shown } from './compose';
-import { MAX_POINTS, MAX_STROKES, type Stroke } from './layers';
+import { MAX_POINTS, MAX_STROKES, MAX_WARPS, type Stroke, type Warp } from './layers';
 import type { Move, Painter } from './paint';
 import { growth, plan, toPieces, type Plan } from './plan';
 import type { Piece, Recipe } from './recipe';
 import { clamp } from './rng';
 import { halfExtent, type ShapeId } from './silhouettes';
 
-export type Tool = 'view' | 'shapes' | 'photo' | 'brush' | 'focus';
+export type Tool = 'view' | 'shapes' | 'photo' | 'brush' | 'focus' | 'warp';
 export interface Host {
   recipe: () => Recipe;
   /** The finished picture on screen, or null while one is being drawn */
@@ -21,6 +21,7 @@ export interface Host {
   tool: () => Tool;
   layer: () => 0 | 1;
   brush: () => { on: Stroke['on']; back: boolean; size: number };
+  warp: () => Pick<Warp, 'kind' | 'size'>;
   selected: () => number | null;
   select: (i: number | null) => void;
   /** The page itself was clicked, not a shape */
@@ -77,6 +78,8 @@ function frameOf({ art }: Plan, recipe: Recipe, i: number) {
   return { x, y, hw: reach, hh: reach, rot: 0 };
 }
 
+type Live = NonNullable<ReturnType<Host['live']>>;
+
 export function startEditor(overlay: HTMLElement, host: Host) {
   const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!, target = overlay.querySelector<HTMLElement>('[data-target]')!;
   let ticket = 0;
@@ -84,22 +87,27 @@ export function startEditor(overlay: HTMLElement, host: Host) {
 
   function place(move: Partial<Move> = {}) {
     const now = host.live(), i = host.selected(), { at, amount } = host.recipe().focus;
+    // Handles go where things show after melting and warping
+    const seen = (x: number, y: number) => (now ? now.painter.landing(x, y) : [x, y]), page = now?.plan.art ?? { w: 1, h: 1 };
+    const [tx, ty] = seen(at[0] * page.w, at[1] * page.h);
     target.hidden = host.tool() !== 'focus' || !amount;
-    target.style.left = `${at[0] * 100}%`;
-    target.style.top = `${at[1] * 100}%`;
+    target.style.left = `${(tx / page.w) * 100}%`;
+    target.style.top = `${(ty / page.h) * 100}%`;
     box.hidden = !now || i === null || host.tool() !== 'shapes' || !now.plan.art.groups[i];
     if (box.hidden) return;
-    const { art } = now!.plan, f = frameOf(now!.plan, host.recipe(), i!), s = move.scale ?? 1;
+    const { art } = now!.plan, f = frameOf(now!.plan, host.recipe(), i!), s = move.scale ?? 1, [cx, cy] = seen(f.x + (move.dx ?? 0), f.y + (move.dy ?? 0));
     // Keep the handles reachable when a shape runs off the page
     const fit = Math.min(1, (Math.min(art.w, art.h) * 0.49) / (Math.max(f.hw, f.hh) * s));
     box.style.width = `${(f.hw * s * fit * 200) / art.w}%`;
     box.style.height = `${(f.hh * s * fit * 200) / art.h}%`;
-    box.style.left = `${((f.x + (move.dx ?? 0)) * 100) / art.w}%`;
-    box.style.top = `${((f.y + (move.dy ?? 0)) * 100) / art.h}%`;
+    box.style.left = `${(cx * 100) / art.w}%`;
+    box.style.top = `${(cy * 100) / art.h}%`;
     box.style.transform = `translate(-50%, -50%) rotate(${f.rot + (move.turn ?? 0)}rad)`;
   }
 
-  function hit({ art }: Plan, x: number, y: number): number | null {
+  /** The shape showing at a spot on the page */
+  function hit({ plan: { art }, painter }: Live, px: number, py: number): number | null {
+    const [x, y] = painter.source(px, py);
     let best: number | null = null;
     art.groups.forEach(({ shape, size, spots }, i) => {
       const [hw, hh] = halfExtent(shape, size);
@@ -136,9 +144,9 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     overlay.addEventListener('pointercancel', end);
   }
 
-  function dragShape(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+  function dragShape(e: PointerEvent, now: Live) {
     const { art } = now.plan, [sx, sy] = spot(e), grip = (e.target as HTMLElement).dataset.grip;
-    const i = grip ? host.selected() : hit(now.plan, sx * art.w, sy * art.h);
+    const i = grip ? host.selected() : hit(now, sx * art.w, sy * art.h);
     host.select(i);
     place();
     if (i === null) { host.empty(); return; }
@@ -160,7 +168,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     });
   }
 
-  function dragPhoto(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+  function dragPhoto(e: PointerEvent, now: Live) {
     const [sx, sy] = spot(e), start = host.recipe(), at = host.layer(), { x: ox, y: oy } = start.layers[at];
     let next: Recipe | null = null;
     track(e, (x, y) => {
@@ -172,14 +180,14 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     }, () => { if (next) host.commit(next); });
   }
 
-  function brush(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+  function brush(e: PointerEvent, now: Live) {
     const { art } = now.plan, start = host.recipe(), { on, back, size } = host.brush(), short = Math.min(art.w, art.h);
     if (start.strokes.length >= MAX_STROKES) { host.say('That is the most brush strokes one piece can hold. Undo or clear some first.'); return; }
     const photo = on === 'lines' ? null : host.shown(start).find((s) => s.look === start.layers[on === 'photo' ? 0 : 1]);
     if (on !== 'lines' && !photo) { host.say("That photo isn't showing on the page, so there's nothing to fade."); return; }
     // Photo strokes stick to the photo, so they follow it when it moves
     const r = photo ? photoRect(photo.bitmap, photo.look, art.w, art.h) : { x: 0, y: 0, w: art.w, h: art.h };
-    const point = (x: number, y: number) => [(x * art.w - r.x) / r.w, (y * art.h - r.y) / r.h].map((v) => Math.round(clamp(v, -5, 5) * 1e4) / 1e4);
+    const point = (px: number, py: number) => { const [x, y] = now.painter.source(px * art.w, py * art.h); return [(x - r.x) / r.w, (y - r.y) / r.h].map((v) => Math.round(clamp(v, -5, 5) * 1e4) / 1e4); };
     const stroke: Stroke = { on, back, size: (size * short) / (photo ? r.w : short), pts: point(...spot(e)) };
     const next: Recipe = { ...start, strokes: [...start.strokes, stroke] };
     const draw = () => soon(() => now.painter.reframe(host.shown(next), next.strokes));
@@ -193,9 +201,30 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     }, () => host.commit(next));
   }
 
-  function aim(e: PointerEvent) {
-    const start = host.recipe();
-    const to = (x: number, y: number): Recipe => ({ ...start, focus: { ...start.focus, amount: start.focus.amount || FOCUS, at: [clamp(x, 0, 1), clamp(y, 0, 1)] } });
+  function warp(e: PointerEvent, now: Live) {
+    const { art } = now.plan, start = host.recipe(), { kind, size } = host.warp(), short = Math.min(art.w, art.h);
+    if (start.warps.length >= MAX_WARPS) { host.say('That is the most warping one piece can hold. Undo or clear some first.'); return; }
+    const round = (v: number) => Math.round(clamp(v, -1, 2) * 1e4) / 1e4;
+    let [lx, ly] = spot(e);
+    const stroke: Warp = { kind, size, pts: [round(lx), round(ly)] }, next: Recipe = { ...start, warps: [...start.warps, stroke] };
+    const add = () => {
+      if (kind === 'drip') stroke.pts.splice(2, 2, round(lx), round(ly));
+      else if (stroke.pts.length < MAX_POINTS) stroke.pts.push(round(lx), round(ly));
+      soon(() => now.painter.rewarp(next.warps));
+    };
+    // Holding still keeps going, except for the ones that follow the pointer
+    const hold = kind === 'push' || kind === 'drip' ? 0 : window.setInterval(add, 40);
+    if (hold) add();
+    track(e, (x, y) => {
+      if (Math.hypot((x - lx) * art.w, (y - ly) * art.h) < size * short * (hold ? 0.12 : 0.04)) return;
+      lx = x; ly = y;
+      add();
+    }, () => { clearInterval(hold); if (stroke.pts.length > 2) host.commit(next); });
+  }
+
+  function aim(e: PointerEvent, now: Live) {
+    const start = host.recipe(), { w, h } = now.plan.art, source = now.painter.source;
+    const to = (px: number, py: number): Recipe => { const [x, y] = source(px * w, py * h).map((v, i) => v / (i ? h : w)); return ({ ...start, focus: { ...start.focus, amount: start.focus.amount || FOCUS, at: [clamp(x, 0, 1), clamp(y, 0, 1)] } }); };
     host.draft(to(...spot(e)));
     track(e, (x, y) => host.draft(to(x, y)), () => {});
   }
@@ -206,21 +235,22 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     // Stops the drag from selecting text on the page
     e.preventDefault();
     overlay.focus({ preventScroll: true });
-    ({ shapes: dragShape, photo: dragPhoto, brush, focus: aim })[tool](e, now);
+    ({ shapes: dragShape, photo: dragPhoto, brush, focus: aim, warp })[tool](e, now);
   });
   // On touch screens the canvas scrolls the page until a shape is tapped
   overlay.addEventListener('click', (e) => {
     const now = host.live();
     if (!now || host.tool() !== 'view') return;
-    const [x, y] = spot(e as PointerEvent), i = hit(now.plan, x * now.plan.art.w, y * now.plan.art.h);
+    const [x, y] = spot(e as PointerEvent), i = hit(now, x * now.plan.art.w, y * now.plan.art.h);
     if (i !== null) host.select(i);
   });
   overlay.addEventListener('pointermove', (e) => {
     const now = host.live();
-    ring.hidden = host.tool() !== 'brush' || !now;
+    const tool = host.tool();
+    ring.hidden = (tool !== 'brush' && tool !== 'warp') || !now;
     if (ring.hidden) return;
     const [x, y] = spot(e), { art } = now!.plan;
-    ring.style.width = `${(host.brush().size * Math.min(art.w, art.h) * 100) / art.w}%`;
+    ring.style.width = `${((tool === 'warp' ? host.warp() : host.brush()).size * Math.min(art.w, art.h) * 100) / art.w}%`;
     ring.style.left = `${x * 100}%`;
     ring.style.top = `${y * 100}%`;
   });

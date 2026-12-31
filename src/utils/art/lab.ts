@@ -1,6 +1,6 @@
 import { photoRect, type Shown } from './compose';
 import { addPiece, changePiece, FOCUS, stackPiece, startEditor, type Tool } from './edit';
-import { plainMix, type Stroke, type Style } from './layers';
+import { plainMix, type Stroke, type Style, type Warp } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
 import { patternIds, patterns } from './patterns';
@@ -357,7 +357,7 @@ export function startLab(root: HTMLElement) {
       photo: !!photos[0], 'no-photo': !photos[0], 'one-photo': !photos[1], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
       front: recipe.lines.front !== 'none', page: uses('page'), behind: uses('page'),
       'two-colors': recipe.ground.kind !== 'solid', angle: recipe.ground.kind === 'linear' && !uses('page'), 'own-ground': recipe.ownBackground,
-      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', focus: tool === 'focus', focused: recipe.focus.amount > 0, misprint: recipe.feel.misprint > 0, signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
+      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', focus: tool === 'focus', focused: recipe.focus.amount > 0, misprint: recipe.feel.misprint > 0, signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0, warp: tool === 'warp', warped: recipe.warps.length > 0,
       resign: !recipe.finish.sign.length && !!savedSign(), moved: recipe.pieces !== null,
     };
     for (const el of all('[data-only]')) if (el.dataset.only! in when) el.hidden = !when[el.dataset.only!];
@@ -972,6 +972,7 @@ export function startLab(root: HTMLElement) {
 
   const overlay = $('[data-overlay]');
   const brushEls = { brushOn: $<HTMLSelectElement>('[data-brush-on]'), brushSize: $<HTMLInputElement>('[data-brush-size]'), brushMode: $<HTMLSelectElement>('[data-brush-mode]') };
+  const warpEls = { kind: $<HTMLSelectElement>('[data-warp-kind]'), size: $<HTMLInputElement>('[data-warp-size]') };
   const editor = startEditor(overlay, {
     recipe: () => recipe,
     live: () => live,
@@ -982,6 +983,7 @@ export function startLab(root: HTMLElement) {
     tool: () => tool,
     layer: () => layer,
     brush: () => ({ on: brushEls.brushOn.value as Stroke['on'], back: brushEls.brushMode.value === 'back', size: Number(brushEls.brushSize.value) }),
+    warp: () => ({ kind: warpEls.kind.value as Warp['kind'], size: Number(warpEls.size.value) }),
     selected: () => selected,
     select: (i) => {
       if (i !== null) openTab('shapes');
@@ -999,6 +1001,7 @@ export function startLab(root: HTMLElement) {
     view: '', shapes: 'Click a shape to select it, then drag to move. The corner resizes and the top dot turns.',
     photo: 'Drag to move the photo. Zoom is under Photo.', brush: 'Paint over the picture to fade it away.',
     focus: 'Click or drag to set where the eye should land. The rest gets quieter.',
+    warp: 'Drag on the picture to bend it. Swirl, swell and pinch keep going while you hold.',
   };
   for (const btn of all('[data-tool]')) btn.addEventListener('click', () => {
     tool = tool === btn.dataset.tool ? 'view' : (btn.dataset.tool as Tool);
@@ -1018,6 +1021,8 @@ export function startLab(root: HTMLElement) {
     $('[data-tool="focus"]').focus();
   });
   $('[data-only="strokes"]').addEventListener('click', () => { say('Brush fades cleared.'); accept({ ...recipe, strokes: [] }); $('[data-tool="brush"]').focus(); });
+
+  $('[data-only="warped"]').addEventListener('click', () => { say('Warps cleared.'); accept({ ...recipe, warps: [] }); $('[data-tool="warp"]').focus(); });
 
   /* ---------- Signature ---------- */
 
@@ -1154,7 +1159,7 @@ export function startLab(root: HTMLElement) {
       const ctx = big.getContext('2d');
       if (!ctx) throw new Error('No canvas');
       const art = plan(piece), marks = await marksFor(art, () => true);
-      const painter = createPainter(ctx, art, marks!, big.width / art.art.w, source);
+      const painter = createPainter(ctx, art, marks!, big.width / art.art.w, source, true);
       const goal = Math.round(painter.total * piece.stop);
       let told = -1;
       for (let i = 0; i < goal;) {
