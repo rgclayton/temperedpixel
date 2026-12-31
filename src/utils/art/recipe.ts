@@ -51,6 +51,8 @@ export interface Piece {
   pattern?: PatternId;
   /** What Tiny shapes is made of. Left out, it's picked at random. */
   tiny?: ShapeId | 'mix';
+  /** Size of the tiny shapes, 0 to 1. Left out, it's 0.5. */
+  tinySize?: number;
   color?: string;
 }
 
@@ -225,7 +227,7 @@ export function parseRecipe(text: string): Recipe | null {
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
     spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
-    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
+    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(typeof v?.tinySize === 'number' ? { tinySize: num(v.tinySize, 0, 1, 0.5) } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
   const ground: Ground = {

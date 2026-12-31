@@ -13,7 +13,7 @@ export interface Bead { kind: 'bead'; x: number; y: number; r: number; n: [numbe
 export interface Stamp { kind: 'stamp'; shape: ShapeId; x: number; y: number; size: number; rot: number }
 export type Mark = Line | Circle | Bead | Stamp;
 
-export interface PatternOptions { seed: string; gap: number; chaos: number; /** What Tiny shapes is made of */ tiny?: ShapeId[] }
+export interface PatternOptions { seed: string; gap: number; chaos: number; /** What Tiny shapes is made of */ tiny?: ShapeId[]; /** Times the usual size */ tinySize?: number }
 
 export const patterns = {
   flow: { label: 'Flow lines', draw: (f: Field, o: PatternOptions) => flow(f, { ...o, wrap: 16, edge: 1.4, least: 10 }) },
@@ -430,7 +430,7 @@ export function tinyFrom(shape: ShapeId, field: Field): Tiny {
 }
 
 /** Pack small shapes by their real outlines, biggest first, down to slivers that sharpen the edge. */
-function tinyShapes(f: Field, { seed, gap, chaos }: PatternOptions, tiny: Tiny[]): Mark[] {
+function tinyShapes(f: Field, { seed, gap, chaos, tinySize = 1 }: PatternOptions, tiny: Tiny[]): Mark[] {
   const r = rng(seed), out: Stamp[] = [], step = 0.8, cols = Math.ceil(f.w / step) + 1, rows = Math.ceil(f.h / step) + 1;
   const taken = new Uint8Array(cols * rows), inside: Point[] = [];
   let deep = 0;
@@ -440,7 +440,8 @@ function tinyShapes(f: Field, { seed, gap, chaos }: PatternOptions, tiny: Tiny[]
     deep = Math.max(deep, s);
   }
   if (!inside.length || !tiny.length) return [];
-  const smallest = gap * 0.5, biggest = Math.max(smallest, Math.min(gap * 4.6, deep * 0.62)), room = gap * 0.17;
+  // Slivers grow more slowly than the rest, so edges stay crisp
+  const smallest = gap * 0.5 * Math.sqrt(tinySize), biggest = Math.max(smallest, Math.min(gap * 4.6, deep * 0.62) * tinySize), room = gap * 0.17;
   for (let size = biggest; size >= smallest; size *= 0.84) {
     const k = size / TINY, late = 1 - (size - smallest) / (biggest - smallest || 1);
     // Big ones leave space between them, so sizes stay mixed

@@ -67,7 +67,7 @@ export function plan(recipe: Recipe): Plan {
       shape, pattern, size, spots,
       options: {
         seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1),
-        ...(pattern === 'tiny' ? { tiny: tinyFor(own.tiny, recipe.shapes, shape, rng(`${seeds.shapes}:${i}:tiny`)) } : {}),
+        ...(pattern === 'tiny' ? { tiny: tinyFor(own.tiny, recipe.shapes, shape, rng(`${seeds.shapes}:${i}:tiny`)), ...(own.tinySize === undefined ? {} : { tinySize: tinyGrowth(own.tinySize) }) } : {}),
       },
     };
   });
@@ -82,6 +82,9 @@ export function plan(recipe: Recipe): Plan {
     stacked: recipe.pieces !== null,
   };
 }
+
+/** 0.5 is the usual size */
+const tinyGrowth = (v: number) => (v < 0.5 ? lerp(0.55, 1, v * 2) : lerp(1, 3.2, v * 2 - 1));
 
 /** Bold shapes that still read when they're very small */
 const smallShapes: ShapeId[] = ['skull', 'eye', 'moth', 'heart', 'mushroom', 'bolt', 'star', 'moon', 'hand', 'circle', 'triangle'];
@@ -109,7 +112,7 @@ export function toPieces(recipe: Recipe): Piece[] {
 }
 
 type Place = { size: number; spots: Spot[] };
-type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'tiny' | 'color'>;
+type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'tiny' | 'tinySize' | 'color'>;
 
 function arrange(recipe: Recipe, r: Rng, w: number, h: number): Place[] {
   const { chaos } = recipe, short = Math.min(w, h), grow = growth(recipe.scale);

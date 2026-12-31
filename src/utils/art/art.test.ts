@@ -256,6 +256,13 @@ describe('tiny shapes', () => {
     expect(tiny({ shapes: ['dagger'] })).toEqual(['dagger']);
   });
 
+  it('changes size only when asked, and keeps the size in the recipe file', () => {
+    const sized = (tinySize?: number) => changePiece(make('hero'), 0, { pattern: 'tiny', tiny: 'dagger', ...(tinySize === undefined ? {} : { tinySize }) });
+    expect(plan(sized()).art.groups[0].options).not.toHaveProperty('tinySize');
+    expect(plan(sized(0.5)).art.groups[0].options.tinySize).toBe(1);
+    expect(parseRecipe(recipeText(sized(0.9)))!.pieces![0].tinySize).toBe(0.9);
+  });
+
   it('keeps an uploaded tiny shape in the recipe file', () => {
     const id = addOwn({ label: 'Bit', path: 'M0 0L90 0L45 80Z' })!, base = changePiece(make('hero'), 0, { pattern: 'tiny', tiny: id });
     expect(JSON.parse(recipeText(base)).own).toHaveLength(1);

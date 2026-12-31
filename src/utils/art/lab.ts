@@ -409,6 +409,9 @@ export function startLab(root: HTMLElement) {
     if (tiny) {
       made.replaceChildren(new Option('A mix', 'mix'), ...[...new Set([...mine, ...tiny.filter((id) => !shapeIds.includes(id)), ...shapeIds])].map((id) => new Option(silhouettes[id].label, id)));
       made.value = own?.tiny === 'mix' ? 'mix' : tiny[0];
+      const tinySize = own?.tinySize ?? 0.5;
+      $<HTMLInputElement>('[data-piece-tiny-size]').value = String(tinySize);
+      $('[data-out="tinySize"]').textContent = `${Math.round(tinySize * 100)}%`;
     }
     $('[data-piece-all]').hidden = art.groups.length < 2;
     $<HTMLInputElement>('[data-piece-color]').value = own?.color ?? colors.inks[0];
@@ -546,9 +549,13 @@ export function startLab(root: HTMLElement) {
   }
   $('[data-piece-pattern]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { pattern: (e.target as HTMLSelectElement).value as Recipe['patterns'][number] })));
   $('[data-piece-tiny]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { tiny: (e.target as HTMLSelectElement).value as ShapeId | 'mix' })));
+  $('[data-piece-tiny-size]').addEventListener('input', (e) => {
+    recipe = changePiece(recipe, selected!, { tinySize: Number((e.target as HTMLInputElement).value) });
+    void preview();
+  });
   $('[data-piece-all]').addEventListener('click', () => {
     const { pattern, options } = plan(recipe).art.groups[selected!], own = toPieces(recipe)[selected!];
-    accept({ ...recipe, pieces: toPieces(recipe).map((p) => ({ ...p, pattern, ...(options.tiny ? { tiny: own.tiny ?? options.tiny[0] } : {}) })) });
+    accept({ ...recipe, pieces: toPieces(recipe).map((p) => ({ ...p, pattern, ...(options.tiny ? { tiny: own.tiny ?? options.tiny[0], tinySize: own.tinySize } : {}) })) });
     say(`Every shape now uses ${patterns[pattern].label.toLowerCase()}.`);
   });
   $('[data-piece-done]').addEventListener('click', () => { selected = null; syncControls(); $('[data-piece]').focus({ preventScroll: true }); });

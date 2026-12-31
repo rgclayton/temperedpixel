@@ -241,7 +241,12 @@ const shapeGroups = [
             <div class="chips" role="group" aria-label="Your shapes" data-own-piece hidden></div>
             <label class="field"><span class="label">Its pattern</span>
               <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
-            <label class="field" data-tiny hidden><span class="label">Made of</span><select data-piece-tiny></select></label>
+            <div class="stack" data-tiny hidden>
+              <label class="field"><span class="label">Made of</span><select data-piece-tiny></select></label>
+              <label class="dial"><span>Tiny shape size <small data-out="tinySize" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-piece-tiny-size aria-describedby="tiny-note" /></label>
+              <p class="note" id="tiny-note">Thin shapes like daggers read as texture when small. Turn this up to make each one stand out.</p>
+            </div>
             <button type="button" class="link start" data-piece-all>Use this pattern on every shape</button>
             <div class="row">
               <label class="color">Its color <input type="color" data-piece-color /></label>
