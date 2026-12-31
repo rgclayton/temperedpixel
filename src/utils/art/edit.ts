@@ -1,10 +1,10 @@
 import { photoRect, type Shown } from './compose';
 import { MAX_POINTS, MAX_STROKES, type Stroke } from './layers';
 import type { Move, Painter } from './paint';
-import { toPieces, type Plan } from './plan';
+import { growth, plan, toPieces, type Plan } from './plan';
 import type { Piece, Recipe } from './recipe';
 import { clamp } from './rng';
-import { halfExtent } from './silhouettes';
+import { halfExtent, type ShapeId } from './silhouettes';
 
 export type Tool = 'view' | 'shapes' | 'photo' | 'brush';
 export interface Host {
@@ -21,6 +21,7 @@ export interface Host {
   brush: () => { on: Stroke['on']; back: boolean; size: number };
   selected: () => number | null;
   select: (i: number | null) => void;
+  remove: () => void;
   say: (text: string) => void;
 }
 
@@ -38,6 +39,19 @@ export function movePiece(recipe: Recipe, i: number, { dx = 0, dy = 0, scale = 1
 }
 export function changePiece(recipe: Recipe, i: number, change: Partial<Piece>): Recipe {
   return { ...recipe, pieces: toPieces(recipe).map((p, k) => (k === i ? { ...p, ...change } : p)) };
+}
+
+/** Add a shape in the emptiest part of the page, on top of the others. */
+export function addPiece(recipe: Recipe, shape: ShapeId): Recipe {
+  const pieces = toPieces(recipe), { w, h, groups } = plan(recipe).art, short = Math.min(w, h);
+  let at: [number, number] = [0.5, 0.5], room = -Infinity;
+  for (let i = 0; i < 81; i++) {
+    const x = 0.14 + (i % 9) * 0.09, y = 0.14 + Math.floor(i / 9) * 0.09;
+    const gap = Math.min(...groups.flatMap((g) => g.spots.map((s) => Math.hypot(x * w - s.x, y * h - s.y) - g.size)));
+    if (gap > room) { room = gap; at = [x, y]; }
+  }
+  const size = clamp(room / short, 0.09, 0.17) / growth(recipe.scale);
+  return { ...recipe, pieces: [...pieces, { id: Math.max(...pieces.map((p) => p.id)) + 1, at, size, spots: [[0, 0, 0]], shape }] };
 }
 
 /** Where a shape's handles go: its middle, half size and turn, in page units. */
@@ -170,6 +184,13 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     overlay.focus({ preventScroll: true });
     ({ shapes: dragShape, photo: dragPhoto, brush })[tool](e, now);
   });
+  // On touch screens the canvas scrolls the page until a shape is tapped
+  overlay.addEventListener('click', (e) => {
+    const now = host.live();
+    if (!now || host.tool() !== 'view') return;
+    const [x, y] = spot(e as PointerEvent), i = hit(now.plan, x * now.plan.art.w, y * now.plan.art.h);
+    if (i !== null) host.select(i);
+  });
   overlay.addEventListener('pointermove', (e) => {
     const now = host.live();
     ring.hidden = host.tool() !== 'brush' || !now;
@@ -188,6 +209,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     const scale = e.key === '+' || e.key === '=' ? 1.05 : e.key === '-' || e.key === '_' ? 1 / 1.05 : 1;
     const turn = tool === 'shapes' ? (e.key === ']' ? 0.0873 : e.key === '[' ? -0.0873 : 0) : 0;
     if (e.key === 'Escape') { host.select(null); place(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && tool === 'shapes') { e.preventDefault(); host.remove(); return; }
     if (!dx && !dy && scale === 1 && !turn) return;
     e.preventDefault();
     if (tool === 'photo') {

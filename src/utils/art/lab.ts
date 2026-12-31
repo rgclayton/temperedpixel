@@ -1,5 +1,5 @@
 import { photoRect, type Shown } from './compose';
-import { changePiece, startEditor, type Tool } from './edit';
+import { addPiece, changePiece, startEditor, type Tool } from './edit';
 import { plainMix, type Stroke, type Style } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
@@ -49,6 +49,8 @@ export function startLab(root: HTMLElement) {
   let layer: 0 | 1 = 0;
   let tool: Tool = matchMedia('(pointer: fine)').matches ? 'shapes' : 'view';
   let selected: number | null = null;
+  /** What Surprise me may draw from. Doesn't touch the piece on screen. */
+  let pool: { shapes: ShapeId[]; patterns: Recipe['patterns'] } = { shapes: [], patterns: [] };
   let live: { plan: Plan; painter: Painter; canvas: HTMLCanvasElement } | null = null;
   let past: State[] = [];
   let last: State | null = null;
@@ -67,7 +69,7 @@ export function startLab(root: HTMLElement) {
     const on = (id: string) => $(`[data-lock="${id}"]`).getAttribute('aria-pressed') === 'true';
     return { layout: on('layout'), color: on('color'), shapes: on('shapes') };
   };
-  const wishes = (): Wishes => ({ look: lookSel.value as Wishes['look'], layout: layoutSel.value as Wishes['layout'], mood: moodSel.value as Wishes['mood'], style: styleSel.value as Wishes['style'] });
+  const wishes = (): Wishes => ({ look: lookSel.value as Wishes['look'], layout: layoutSel.value as Wishes['layout'], mood: moodSel.value as Wishes['mood'], style: styleSel.value as Wishes['style'], ...pool });
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const describe = (r: Recipe) => `${moods[r.mood].label} ${silhouettes[plan(r).art.groups[0].shape].label.toLowerCase()}, ${looks[r.look].toLowerCase()}, ${layouts[r.layout].toLowerCase()}`;
@@ -237,7 +239,7 @@ export function startLab(root: HTMLElement) {
       if (out) out.textContent = input.dataset.dial === 'symmetry' ? String(value) : `${Math.round(value * 100)}%`;
     }
     for (const kind of ['shapes', 'patterns'] as const) {
-      const on: string[] = recipe[kind];
+      const on: string[] = pool[kind];
       for (const chip of all(`[data-pick="${kind}"]`)) chip.setAttribute('aria-pressed', String(on.includes(chip.dataset.id!)));
       $(`[data-clear="${kind}"]`).hidden = !on.length;
     }
@@ -249,8 +251,10 @@ export function startLab(root: HTMLElement) {
       swatch.value = colors[group as 'bg' | 'inks'][Number(i)];
     }
     $('[data-only="kaleidoscope"]').hidden = recipe.layout !== 'kaleidoscope';
-    $('[data-only="patterns"]').hidden = recipe.look === 'beads';
-    $('[data-pick="patterns"][data-id="beads"]').hidden = recipe.look === 'lines';
+    const count = (n: number, word: string) => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : `any ${word}`);
+    $('[data-pool-now]').textContent = `Now: ${count(pool.shapes.length, 'shape')}, ${count(pool.patterns.length, 'pattern')}.`;
+    $('[data-only="patterns"]').hidden = lookSel.value === 'beads';
+    $('[data-pick="patterns"][data-id="beads"]').hidden = lookSel.value === 'lines';
     syncLayers();
     syncPiece();
     $('[data-mood-now]').textContent = moods[recipe.mood].label;
@@ -327,10 +331,13 @@ export function startLab(root: HTMLElement) {
     if (selected !== null && !art.groups[selected]) selected = null;
     sel.value = selected === null ? '' : String(selected);
     $('[data-only="piece"]').hidden = selected === null;
+    $('[data-only="no-piece"]').hidden = selected !== null;
+    $<HTMLButtonElement>('[data-piece-add]').disabled = art.groups.length >= MAX_PIECES;
     editor.place();
     if (selected === null) return;
     const group = art.groups[selected], own = recipe.pieces?.[selected];
-    $<HTMLSelectElement>('[data-piece-shape]').value = group.shape;
+    for (const chip of all('[data-piece-to]')) chip.setAttribute('aria-pressed', String(chip.dataset.pieceTo === group.shape));
+    $('[data-piece-name]').textContent = `Change ${options[selected].text} to`;
     const pattern = $<HTMLSelectElement>('[data-piece-pattern]');
     pattern.value = group.pattern;
     pattern.disabled = recipe.look === 'beads';
@@ -349,12 +356,37 @@ export function startLab(root: HTMLElement) {
     if (selected !== null) tool = 'shapes';
     syncControls();
   });
-  $('[data-piece-shape]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { shape: (e.target as HTMLSelectElement).value as ShapeId })));
+  for (const chip of all('[data-piece-to]')) chip.addEventListener('click', () => {
+    if (selected !== null) accept(changePiece(recipe, selected, { shape: chip.dataset.pieceTo as ShapeId }));
+  });
+  $('[data-piece-add]').addEventListener('click', () => {
+    const from = pool.shapes.length ? pool.shapes : shapeIds, used = plan(recipe).art.groups.map((g) => g.shape);
+    const fresh = from.filter((id) => !used.includes(id)), list = fresh.length ? fresh : from;
+    const shape = list[Math.floor(Math.random() * list.length)], next = addPiece(recipe, shape);
+    selected = next.pieces!.length - 1;
+    tool = 'shapes';
+    accept(next);
+    say(`${silhouettes[shape].label} added. Pick a different shape for it from the list, or drag it into place.`);
+  });
+  function removeSelected() {
+    if (selected === null) return;
+    const { groups } = plan(recipe).art, name = silhouettes[groups[selected].shape].label;
+    if (groups.length < 2) { say('A piece needs at least one shape. Add another before deleting this one.'); return; }
+    const pieces = toPieces(recipe).filter((_, i) => i !== selected);
+    selected = null;
+    accept({ ...recipe, pieces });
+    say(`${name} deleted. Undo brings it back.`);
+  }
   $('[data-piece-pattern]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { pattern: (e.target as HTMLSelectElement).value as Recipe['patterns'][number] })));
   $('[data-piece-color]').addEventListener('input', (e) => accept(changePiece(recipe, selected!, { color: (e.target as HTMLInputElement).value })));
   $('[data-piece-plain]').addEventListener('click', () => { accept(changePiece(recipe, selected!, { color: undefined })); $('[data-piece-color]').focus(); });
   for (const btn of all('[data-piece-do]')) btn.addEventListener('click', () => {
     if (selected === null) return;
+    if (btn.dataset.pieceDo === 'remove') {
+      removeSelected();
+      if (selected === null) $('[data-piece]').focus();
+      return;
+    }
     const pieces = structuredClone(toPieces(recipe)), [piece] = pieces.splice(selected, 1);
     const name = silhouettes[plan(recipe).art.groups[selected].shape].label;
     switch (btn.dataset.pieceDo) {
@@ -367,11 +399,9 @@ export function startLab(root: HTMLElement) {
         break;
       }
       case 'back': pieces.unshift(piece); selected = 0; say(`${name} sent behind the others.`); break;
-      case 'front': selected = pieces.push(piece) - 1; say(`${name} brought to the front.`); break;
-      default: selected = null; say(`${name} removed. Undo brings it back.`);
+      default: selected = pieces.push(piece) - 1; say(`${name} brought to the front.`);
     }
     accept({ ...recipe, pieces });
-    if (selected === null) $('[data-piece]').focus();
   });
   $('[data-only="moved"]').addEventListener('click', () => { selected = null; say('Shapes are back where they started.'); accept({ ...recipe, pieces: null }); $('[data-piece]').focus(); });
 
@@ -400,7 +430,7 @@ export function startLab(root: HTMLElement) {
     void show({ animate: true });
   });
   lookSel.addEventListener('change', () => {
-    if (lookSel.value === 'any') return;
+    if (lookSel.value === 'any') { syncControls(); return; }
     recipe.look = lookSel.value as Recipe['look'];
     tweak();
   });
@@ -437,14 +467,14 @@ export function startLab(root: HTMLElement) {
   for (const chip of all('[data-pick]')) chip.addEventListener('click', () => {
     const { pick, id } = chip.dataset;
     const toggle = <T extends string>(ids: T[], on: T[]) => ids.filter((x) => (x === id) !== on.includes(x));
-    if (pick === 'shapes') recipe.shapes = toggle(shapeIds, recipe.shapes);
-    else recipe.patterns = toggle(patternIds, recipe.patterns);
-    tweak();
+    if (pick === 'shapes') pool.shapes = toggle(shapeIds, pool.shapes);
+    else pool.patterns = toggle(patternIds, pool.patterns);
+    syncControls();
   });
   for (const btn of all('[data-clear]')) btn.addEventListener('click', () => {
     const kind = btn.dataset.clear as 'shapes' | 'patterns';
-    recipe[kind] = [];
-    tweak();
+    pool[kind] = [];
+    syncControls();
     $(`[data-pick="${kind}"]`).focus();
   });
   for (const swatch of all<HTMLInputElement>('[data-swatch]')) swatch.addEventListener('input', () => {
@@ -582,11 +612,16 @@ export function startLab(root: HTMLElement) {
     layer: () => layer,
     brush: () => ({ on: brushEls.brushOn.value as Stroke['on'], back: brushEls.brushMode.value === 'back', size: Number(brushEls.brushSize.value) }),
     selected: () => selected,
-    select: (i) => { if (i !== selected) { selected = i; syncPiece(); } },
+    select: (i) => {
+      if (i === selected && tool !== 'view') return;
+      selected = i;
+      if (tool === 'view') { tool = 'shapes'; syncControls(); } else syncPiece();
+    },
+    remove: removeSelected,
     say,
   });
   const hints: Record<Tool, string> = {
-    view: '', shapes: 'Drag a shape to move it. Use the corner to resize and the top dot to turn.',
+    view: '', shapes: 'Click a shape to select it, then drag to move. The corner resizes and the top dot turns.',
     photo: 'Drag to move the photo. Zoom is under Adjust photo.', brush: 'Paint over the picture to fade it away.',
   };
   for (const btn of all('[data-tool]')) btn.addEventListener('click', () => {
@@ -708,6 +743,7 @@ export function startLab(root: HTMLElement) {
     const opened = parseRecipe(await file.text());
     if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
     recipe = opened;
+    pool = { shapes: [...opened.shapes], patterns: [...opened.patterns] };
     photos = [photos[0]?.name === recipe.photo?.name ? photos[0] : null, photos[1]?.name === recipe.photo2?.name ? photos[1] : null];
     layer = 0;
     selected = null;

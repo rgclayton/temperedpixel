@@ -75,7 +75,7 @@ export function plan(recipe: Recipe): Plan {
   };
 }
 
-const growth = (scale: number) => lerp(0.75, 1.15, scale);
+export const growth = (scale: number) => lerp(0.75, 1.15, scale);
 
 function unpack({ at, size, spots }: Piece, w: number, h: number, scale: number): Place {
   const k = Math.min(w, h) * growth(scale);

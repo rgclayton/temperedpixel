@@ -74,7 +74,7 @@ export interface Recipe extends Mix {
 }
 
 export interface Locks { layout: boolean; color: boolean; shapes: boolean }
-export interface Wishes { look: Look | 'any'; layout: Layout | 'any'; mood: MoodId | 'any' | 'photo'; style: Style | 'any' }
+export interface Wishes { look: Look | 'any'; layout: Layout | 'any'; mood: MoodId | 'any' | 'photo'; style: Style | 'any'; shapes?: ShapeId[]; patterns?: PatternId[] }
 export const anything: Wishes = { look: 'any', layout: 'any', mood: 'any', style: 'any' };
 
 const seed = (r: Rng) => Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0');
@@ -120,7 +120,11 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.strokes = now.strokes.filter((s) => s.on !== 'lines');
     if (photo) Object.assign(next, restyle(next, wishes.style === 'any' ? randomStyle(photo, r) : wishes.style, photo, wishes.look === 'any', r));
   }
-  if (!locks.shapes) next.seeds.shapes = seed(r);
+  if (!locks.shapes) {
+    next.seeds.shapes = seed(r);
+    next.shapes = wishes.shapes ?? now.shapes;
+    next.patterns = wishes.patterns ?? now.patterns;
+  }
   return next;
 }
 

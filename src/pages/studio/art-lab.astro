@@ -42,7 +42,7 @@ const finish = [
         <div class="stage" data-stage>
           <div class="easel">
             <canvas data-canvas role="img" aria-label="Generated art"></canvas>
-            <div class="overlay" data-overlay tabindex="0" role="application" aria-label="Arrange the artwork. Arrow keys move, plus and minus resize, square brackets turn.">
+            <div class="overlay" data-overlay tabindex="0" role="application" aria-label="Arrange the artwork. Arrow keys move, plus and minus resize, square brackets turn, Delete removes.">
               <div class="box" data-box hidden><span class="grip turn" data-grip="turn"></span><span class="grip size" data-grip="size"></span></div>
               <div class="ring" data-ring hidden></div>
             </div>
@@ -77,6 +77,50 @@ const finish = [
             <span class="label">Keep</span>
             {locks.map((l) => <button type="button" class="chip" data-lock={l.id} aria-pressed="false">{l.label}</button>)}
           </div>
+          <details>
+            <summary>Limit what Surprise me uses</summary>
+            <div class="stack">
+              <p class="note">Applies the next time you press Surprise me. It never changes the piece on screen. <span data-pool-now></span></p>
+              <div class="head"><h2 class="label">Shapes it can use</h2><button type="button" class="link" data-clear="shapes" aria-label="Clear shapes" hidden>Clear</button></div>
+              {shapeGroups.map((g) => (
+                <div class="chips" role="group" aria-label={g.label}>
+                  {g.ids.map((id) => <button type="button" class="chip" data-pick="shapes" data-id={id} aria-pressed="false">{silhouettes[id].label}</button>)}
+                </div>
+              ))}
+              <div class="stack" data-only="patterns">
+                <div class="head"><h2 class="label">Patterns it can use</h2><button type="button" class="link" data-clear="patterns" aria-label="Clear patterns" hidden>Clear</button></div>
+                <div class="chips" role="group" aria-label="Patterns">
+                  {patternIds.map((id) => <button type="button" class="chip" data-pick="patterns" data-id={id} aria-pressed="false">{patterns[id].label}</button>)}
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="group">
+          <h2 class="label">Shapes on the canvas</h2>
+          <button type="button" class="btn" data-piece-add>Add a shape</button>
+          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
+          <p class="note" data-only="no-piece">Click a shape on the canvas to change or delete just that one.</p>
+          <div class="stack" data-only="piece" hidden>
+            <span class="label" id="piece-name" data-piece-name></span>
+            <div class="chips" role="group" aria-labelledby="piece-name">
+              {shapeIds.map((id) => <button type="button" class="chip" data-piece-to={id} aria-pressed="false">{silhouettes[id].label}</button>)}
+            </div>
+            <label class="field"><span class="label">Its pattern</span>
+              <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
+            <div class="row">
+              <label class="color">Its color <input type="color" data-piece-color /></label>
+              <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
+            </div>
+            <div class="row">
+              <button type="button" class="chip" data-piece-do="remove">Delete</button>
+              <button type="button" class="chip" data-piece-do="copy">Duplicate</button>
+              <button type="button" class="chip" data-piece-do="back">Send behind</button>
+              <button type="button" class="chip" data-piece-do="front">Bring to front</button>
+            </div>
+          </div>
+          <button type="button" class="link start" data-only="moved" hidden>Reset all shape changes</button>
         </div>
 
         <div class="group">
@@ -129,27 +173,6 @@ const finish = [
         </div>
 
         <div class="group">
-          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
-          <button type="button" class="link start" data-only="moved" hidden>Reset shape changes</button>
-          <div class="stack" data-only="piece" hidden>
-            <label class="field"><span class="label">Shape</span>
-              <select data-piece-shape>{shapeIds.map((id) => <option value={id}>{silhouettes[id].label}</option>)}</select></label>
-            <label class="field"><span class="label">Pattern</span>
-              <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
-            <div class="row">
-              <label class="color">Color <input type="color" data-piece-color /></label>
-              <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
-            </div>
-            <div class="row">
-              <button type="button" class="chip" data-piece-do="copy">Duplicate</button>
-              <button type="button" class="chip" data-piece-do="back">Send behind</button>
-              <button type="button" class="chip" data-piece-do="front">Bring to front</button>
-              <button type="button" class="chip" data-piece-do="remove">Remove</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="group">
           <label class="field"><span class="label">Look</span>
             <select data-look>
               <option value="any">Any look</option>
@@ -189,23 +212,6 @@ const finish = [
             <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
           ))}
-        </div>
-
-        <div class="group">
-          <div class="head"><h2 class="label">Shapes</h2><button type="button" class="link" data-clear="shapes" aria-label="Clear shapes" hidden>Clear</button></div>
-          <p class="note">Pick favorites, or none to be surprised.</p>
-          {shapeGroups.map((g) => (
-            <div class="chips" role="group" aria-label={g.label}>
-              {g.ids.map((id) => <button type="button" class="chip" data-pick="shapes" data-id={id} aria-pressed="false">{silhouettes[id].label}</button>)}
-            </div>
-          ))}
-        </div>
-
-        <div class="group" data-only="patterns">
-          <div class="head"><h2 class="label">Patterns</h2><button type="button" class="link" data-clear="patterns" aria-label="Clear patterns" hidden>Clear</button></div>
-          <div class="chips" role="group" aria-label="Patterns">
-            {patternIds.map((id) => <button type="button" class="chip" data-pick="patterns" data-id={id} aria-pressed="false">{patterns[id].label}</button>)}
-          </div>
         </div>
 
         <div class="group">
@@ -302,7 +308,6 @@ const finish = [
   }
   .easel { --ratio: 0.8; position: relative; width: min(100%, calc((100vh - 300px) * var(--ratio))); min-width: min(100%, 240px); }
   .overlay { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
-  .overlay[data-tool='view'] { pointer-events: none; }
   .overlay:not([data-tool='view']) { touch-action: none; }
   .overlay[data-tool='shapes'], .overlay[data-tool='photo'] { cursor: grab; }
   .overlay[data-tool='brush'] { cursor: crosshair; }

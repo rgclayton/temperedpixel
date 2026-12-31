@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
-import { changePiece, movePiece } from './edit';
+import { addPiece, changePiece, movePiece } from './edit';
 import { patternIds, patterns } from './patterns';
 import { readPhoto } from './photo';
 import { plan, toPieces } from './plan';
@@ -138,6 +138,12 @@ describe('arranging by hand', () => {
     expect(next.colors.own.filter(Boolean)).toEqual(['#ff0000']);
   });
 
+  it('adds a shape without touching the others', () => {
+    const next = plan(addPiece(recipe, 'moth')).art.groups;
+    expect(next.at(-1)).toMatchObject({ shape: 'moth', spots: [expect.anything()] });
+    expect(next.slice(0, -1).map((g) => [g.shape, g.pattern, g.options.seed])).toEqual(art.groups.map((g) => [g.shape, g.pattern, g.options.seed]));
+  });
+
   it('restacking keeps each shape and pattern', () => {
     const pieces = toPieces(recipe), kinds = (r: typeof recipe) => plan(r).art.groups.map((g) => [g.shape, g.pattern, g.options.seed]);
     expect(kinds({ ...recipe, pieces: [...pieces].reverse() })).toEqual(kinds(recipe).reverse());
@@ -152,4 +158,10 @@ it('opens older recipes with plain collage settings, and repairs broken ones', (
   expect(bad.layers[0]).toMatchObject({ zoom: 5, blend: 'normal' });
   expect(bad.strokes).toEqual([{ on: 'lines', back: false, size: 0.1, pts: [0.5, 0.5] }]);
   expect(bad.pieces).toBeNull();
+});
+
+it('takes on new favorites only when shapes are not kept', () => {
+  const now = make('group'), wishes = { ...anything, shapes: ['moth' as const] };
+  expect(reroll(now, open, wishes, null).shapes).toEqual(['moth']);
+  expect(plan(reroll(now, { layout: true, color: true, shapes: true }, wishes, null)).art).toEqual(plan(now).art);
 });
