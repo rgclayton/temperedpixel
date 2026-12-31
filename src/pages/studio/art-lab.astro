@@ -23,6 +23,7 @@ const dials = [
   { id: 'density', label: 'Density' },
   { id: 'scale', label: 'Shape size' },
   { id: 'chaos', label: 'Chaos' },
+  { id: 'depth', label: 'Depth' },
 ];
 const shapeGroups = [
   { label: 'Tattoo flash', ids: flashShapes },
@@ -257,6 +258,11 @@ const shapeGroups = [
               <label class="dial"><span>Tiny shape size <small data-out="tinySize" aria-hidden="true"></small></span>
                 <input type="range" min="0" max="1" step="0.01" data-piece-tiny-size aria-describedby="tiny-note" /></label>
               <p class="note" id="tiny-note">Thin shapes like daggers read as texture when small. Turn this up to make each one stand out.</p>
+            </div>
+            <div data-piece-near-row hidden>
+              <label class="dial"><span>Distance <small data-out="near" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-piece-near aria-describedby="near-note" /></label>
+              <p class="note" id="near-note">Left is far away, right is close up.</p>
             </div>
             <button type="button" class="link start" data-piece-all>Use this pattern on every shape</button>
             <div class="row">

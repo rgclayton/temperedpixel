@@ -14,6 +14,8 @@ export interface Group {
   options: PatternOptions;
   /** Copies share one drawing, which is what makes a kaleidoscope match all the way round */
   spots: Spot[];
+  /** So far away that the background lines run in front of it */
+  beyond?: boolean;
 }
 /** Everything about a piece except color. */
 export interface Art {
@@ -35,7 +37,7 @@ export interface Colors {
   ids: number[];
   beads: boolean[];
 }
-export interface Plan { look: Look; art: Art; colors: Colors; mix: Mix; /** How bold the background pattern is; 0.5 is its usual look */ backdropStrength: number; /** Shapes were moved by hand, so they may overlap */ stacked: boolean }
+export interface Plan { /** How close each shape is, 0 to 1. Null when the piece is flat. */ near: number[] | null; depth: number; look: Look; art: Art; colors: Colors; mix: Mix; /** How bold the background pattern is; 0.5 is its usual look */ backdropStrength: number; /** Shapes were moved by hand, so they may overlap */ stacked: boolean }
 
 /** Short side in units. Very long canvases get a smaller one, to cap the work. */
 const SHORT = 600, MOST = 700_000;
@@ -49,6 +51,10 @@ export function plan(recipe: Recipe): Plan {
     ? recipe.pieces.map((p) => ({ ...p, ...unpack(p, w, h, recipe.scale) }))
     : arrange(recipe, rng(`${seeds.layout}:${recipe.layout}`), w, h).map((p, id): Placed => ({ ...p, id }));
 
+  const near = recipe.depth ? places.map((p) => p.near ?? distanceOf(recipe, p, w, h)) : null;
+  const beyond = near?.map((n, i) => places[i].spots.length === 1 && n < 0.38 * recipe.depth) ?? [];
+  if (near) places.forEach((p, i) => { p.size *= lerp(1, near[i] < 0.6 ? lerp(0.5, 1, near[i] / 0.6) : lerp(1, 1.6, (near[i] - 0.6) / 0.4), recipe.depth * (p.spots.length > 1 ? 0.3 : 1)); });
+
   // One shape stream per place, so moving things never changes what they are
   const cast = rng(`${seeds.shapes}:cast`);
   const shapes = recipe.shapes.length ? recipe.shapes : shapeIds;
@@ -59,12 +65,12 @@ export function plan(recipe: Recipe): Plan {
   const picked = fits(recipe.patterns), pool = shuffle(cast, picked.length ? picked : fits(recipe.tinyToo ? [...patternIds, 'tiny'] : firstPatterns));
   const base = lerp(6.6, 3.7, density);
 
-  const groups = places.map(({ size, spots, id: i, ...own }): Group => {
+  const groups = places.map(({ size, spots, id: i, ...own }, place): Group => {
     const dealt = pool[i % pool.length], wanted = own.pattern && fits([own.pattern]).length ? own.pattern : dealt;
     const pattern = recipe.look === 'beads' && wanted !== 'tiny' ? 'beads' : wanted;
     const shape = own.shape ?? (i === 0 || !others.length ? lead : others[(i - 1) % others.length]);
     return {
-      shape, pattern, size, spots,
+      shape, pattern, size, spots, ...(beyond[place] && !beyond.every(Boolean) ? { beyond: true } : {}),
       options: {
         seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1),
         ...(pattern === 'tiny' ? { tiny: tinyFor(own.tiny, recipe.shapes, shape, rng(`${seeds.shapes}:${i}:tiny`)), ...(own.tinySize === undefined ? {} : { tinySize: tinyGrowth(own.tinySize) }) } : {}),
@@ -73,7 +79,7 @@ export function plan(recipe: Recipe): Plan {
   });
   const { bg, glow } = backgroundOf(recipe);
   return {
-    look: recipe.look,
+    near, depth: recipe.depth, look: recipe.look,
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
     colors: { bg, inks: recipe.palette.inks, ground: { kind: recipe.ground.kind, angle: recipe.ground.angle, seed: recipe.ground.seed ?? seeds.color, glow }, seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
       ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
@@ -81,6 +87,15 @@ export function plan(recipe: Recipe): Plan {
     backdropStrength: recipe.backdropStrength,
     stacked: recipe.pieces !== null,
   };
+}
+
+/** How close a shape is when nobody has said. Based on its id, so moving it or its neighbors changes nothing. */
+function distanceOf({ depth, focus, layout, pieces }: Recipe, { id, spots }: Placed, w: number, h: number): number {
+  const usual = layout === 'kaleidoscope' ? Math.max(0.1, 0.95 - id * 0.17) : id ? (id * 0.618 + 0.3) % 1 : 0.6;
+  if (!focus.amount || pieces || spots.length > 1) return usual;
+  // What the eye should land on comes forward. `toPieces` keeps the result once shapes are moved.
+  const away = Math.hypot(spots[0].x - focus.at[0] * w, spots[0].y - focus.at[1] * h) / Math.min(w, h);
+  return lerp(usual, Math.exp(-((away / 0.4) ** 2)), focus.amount * depth * 0.5);
 }
 
 /** 0.5 is the usual size */
@@ -104,10 +119,11 @@ function unpack({ at, size, spots }: Piece, w: number, h: number, scale: number)
 /** Turn the current layout into pieces the user can move. */
 export function toPieces(recipe: Recipe): Piece[] {
   if (recipe.pieces) return recipe.pieces;
-  const { w, h, groups } = plan(recipe).art, k = Math.min(w, h) * growth(recipe.scale), rings = recipe.layout === 'kaleidoscope';
+  const { w, h, groups } = plan({ ...recipe, depth: 0 }).art, k = Math.min(w, h) * growth(recipe.scale), rings = recipe.layout === 'kaleidoscope';
+  const near = recipe.focus.amount ? plan(recipe).near : null;
   return groups.map(({ size, spots }, id) => {
     const [x, y] = rings ? [w / 2, h / 2] : [spots[0].x, spots[0].y];
-    return { id, at: [x / w, y / h], size: size / k, spots: spots.map((s) => [(s.x - x) / k, (s.y - y) / k, s.rot]) };
+    return { id, at: [x / w, y / h], size: size / k, spots: spots.map((s) => [(s.x - x) / k, (s.y - y) / k, s.rot]), ...(near ? { near: near[id] } : {}) };
   });
 }
 
@@ -117,7 +133,7 @@ export function middleOf(recipe: Recipe, i = 0): [number, number] {
 }
 
 type Place = { size: number; spots: Spot[] };
-type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'tiny' | 'tinySize' | 'color'>;
+type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'tiny' | 'tinySize' | 'near' | 'color'>;
 
 function arrange(recipe: Recipe, r: Rng, w: number, h: number): Place[] {
   const { chaos } = recipe, short = Math.min(w, h), grow = growth(recipe.scale);

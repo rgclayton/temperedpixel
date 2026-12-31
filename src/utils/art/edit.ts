@@ -47,6 +47,14 @@ export function changePiece(recipe: Recipe, i: number, change: Partial<Piece>): 
   return { ...recipe, pieces: toPieces(recipe).map((p, k) => (k === i ? { ...p, ...change } : p)) };
 }
 
+/** Put a shape in front of or behind all the others. Returns its new place in the list too. */
+export function stackPiece(recipe: Recipe, i: number, front: boolean): { recipe: Recipe; at: number } {
+  const pieces = structuredClone(toPieces(recipe)), [piece] = pieces.splice(i, 1);
+  if (recipe.depth) piece.near = front ? 1 : 0;
+  if (front) pieces.push(piece); else pieces.unshift(piece);
+  return { recipe: { ...recipe, pieces }, at: front ? pieces.length - 1 : 0 };
+}
+
 /** Add a shape in the emptiest part of the page, on top of the others. */
 export function addPiece(recipe: Recipe, shape: ShapeId): Recipe {
   const pieces = toPieces(recipe), { w, h, groups } = plan(recipe).art, short = Math.min(w, h);
@@ -57,7 +65,7 @@ export function addPiece(recipe: Recipe, shape: ShapeId): Recipe {
     if (gap > room) { room = gap; at = [x, y]; }
   }
   const size = clamp(room / short, 0.09, 0.17) / growth(recipe.scale);
-  return { ...recipe, pieces: [...pieces, { id: Math.max(...pieces.map((p) => p.id)) + 1, at, size, spots: [[0, 0, 0]], shape }] };
+  return { ...recipe, pieces: [...pieces, { id: Math.max(...pieces.map((p) => p.id)) + 1, at, size, spots: [[0, 0, 0]], shape, ...(recipe.depth ? { near: 1 } : {}) }] };
 }
 
 /** Where a shape's handles go: its middle, half size and turn, in page units. */

@@ -53,6 +53,8 @@ export interface Piece {
   tiny?: ShapeId | 'mix';
   /** Size of the tiny shapes, 0 to 1. Left out, it's 0.5. */
   tinySize?: number;
+  /** 0 is far away, 1 is close up. Left out, Depth decides. */
+  near?: number;
   color?: string;
 }
 
@@ -81,6 +83,8 @@ export interface Recipe extends Mix {
   density: number;
   scale: number;
   chaos: number;
+  /** How far apart near and far shapes are. 0 is flat. */
+  depth: number;
   symmetry: number;
   gradient: number;
   texture: number;
@@ -107,7 +111,7 @@ export function firstRecipe(r: Rng = Math.random): Recipe {
     version: 2, look: 'beads', layout: 'hero', ground: { kind: 'mood', angle: 90 }, backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
     seeds: { layout: seed(r), color: seed(r), shapes: seed(r) },
     palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [], tinyToo: true,
-    density: 0.6, scale: 0.5, chaos: 0.4, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
+    density: 0.6, scale: 0.5, chaos: 0.4, depth: 0, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
     anchor: [0.5, 0.5], pieces: null, ...plainMix(),
   };
   return reroll(base, { layout: false, color: false, shapes: false, ground: false }, anything, null, r);
@@ -228,7 +232,7 @@ export function parseRecipe(text: string): Recipe | null {
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
     spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
-    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(typeof v?.tinySize === 'number' ? { tinySize: num(v.tinySize, 0, 1, 0.5) } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
+    ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(typeof v?.tinySize === 'number' ? { tinySize: num(v.tinySize, 0, 1, 0.5) } : {}), ...(typeof v?.near === 'number' ? { near: num(v.near, 0, 1, 0.5) } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
   const ground: Ground = {
@@ -240,7 +244,7 @@ export function parseRecipe(text: string): Recipe | null {
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
     ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns), tinyToo: raw.tinyToo === true,
-    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5),
+    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5), depth: num(raw.depth, 0, 1, 0),
     symmetry: Math.round(num(raw.symmetry, 3, 12, 8)), gradient: num(raw.gradient, 0, 1, 0.7),
     texture: num(raw.texture, 0, 1, 0.3), photoAmount: num(raw.photoAmount, 0, 1, 0.6), stop: num(raw.stop, 0, 1, 1),
     photo: photoRef(raw.photo), photo2: photoRef(raw.photo2), anchor: pair(raw.anchor), pieces, ...parseMix(raw),

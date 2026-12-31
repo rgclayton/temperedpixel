@@ -3,7 +3,7 @@ import { backgroundStyles, type BackgroundId } from './backdrops';
 import { fieldFrom } from './field';
 import { handOf, ink } from './ink';
 import { moodForPhoto } from './moods';
-import { addPiece, changePiece, movePiece } from './edit';
+import { addPiece, changePiece, movePiece, stackPiece } from './edit';
 import { backingOf, maskOf, trace } from './own';
 import { patternIds, patterns, tinyFrom } from './patterns';
 import { readPhoto } from './photo';
@@ -247,6 +247,23 @@ it('leaves the art running past the border in older recipes', () => {
   const now = make('hero'), { outside, ...older } = now.finish;
   expect(parseRecipe(JSON.stringify({ ...now, finish: older }))!.finish.outside).toBe('art');
   expect(parseRecipe(JSON.stringify({ ...now, finish: { ...older, outside: 'white' } }))!.finish.outside).toBe('white');
+});
+
+describe('depth', () => {
+  const deep = { ...make('group'), depth: 1 }, sizes = (r: typeof deep) => plan(r).art.groups.map((g) => g.size);
+
+  it('keeps every shape the same size and distance once one is moved', () => {
+    const moved = movePiece(deep, 1, { dx: 0.05 });
+    sizes(moved).forEach((size, i) => expect(size).toBeCloseTo(sizes(deep)[i]));
+    expect(plan(moved).near).toEqual(plan(deep).near);
+    expect(sizes({ ...moved, depth: 0 })[2]).toBeCloseTo(sizes({ ...deep, depth: 0 })[2]);
+  });
+
+  it('brings a shape close when it goes to the front, and saves that', () => {
+    const { recipe, at } = stackPiece(deep, 0, true);
+    expect(plan(parseRecipe(recipeText(recipe))!).near![at]).toBe(1);
+    expect(plan(stackPiece(recipe, at, false).recipe).near![0]).toBe(0);
+  });
 });
 
 describe('variations', () => {

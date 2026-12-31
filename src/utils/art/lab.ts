@@ -1,5 +1,5 @@
 import { photoRect, type Shown } from './compose';
-import { addPiece, changePiece, FOCUS, startEditor, type Tool } from './edit';
+import { addPiece, changePiece, FOCUS, stackPiece, startEditor, type Tool } from './edit';
 import { plainMix, type Stroke, type Style } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
@@ -386,7 +386,7 @@ export function startLab(root: HTMLElement) {
   /* ---------- One shape at a time ---------- */
 
   function syncPiece() {
-    const { art, colors } = plan(recipe), names = new Map<string, number>();
+    const { art, colors, near } = plan(recipe), names = new Map<string, number>();
     const sel = $<HTMLSelectElement>('[data-piece]');
     const options = art.groups.map(({ shape, spots }, i) => {
       const n = (names.get(shape) ?? 0) + 1;
@@ -416,13 +416,19 @@ export function startLab(root: HTMLElement) {
       $<HTMLInputElement>('[data-piece-tiny-size]').value = String(tinySize);
       $('[data-out="tinySize"]').textContent = `${Math.round(tinySize * 100)}%`;
     }
+    $('[data-piece-near-row]').hidden = !near;
+    if (near) {
+      const n = near[selected];
+      $<HTMLInputElement>('[data-piece-near]').value = String(n);
+      $('[data-out="near"]').textContent = n < 0.34 ? 'Far' : n < 0.67 ? 'Middle' : 'Near';
+    }
     $('[data-piece-all]').hidden = art.groups.length < 2;
     $<HTMLInputElement>('[data-piece-color]').value = own?.color ?? colors.inks[0];
     $('[data-piece-plain]').hidden = !own?.color;
     $<HTMLButtonElement>('[data-piece-do="copy"]').disabled = art.groups.length >= MAX_PIECES;
     $<HTMLButtonElement>('[data-piece-do="remove"]').disabled = art.groups.length < 2;
-    $<HTMLButtonElement>('[data-piece-do="back"]').disabled = selected === 0;
-    $<HTMLButtonElement>('[data-piece-do="front"]').disabled = selected === art.groups.length - 1;
+    $<HTMLButtonElement>('[data-piece-do="back"]').disabled = selected === 0 && !near;
+    $<HTMLButtonElement>('[data-piece-do="front"]').disabled = selected === art.groups.length - 1 && !near;
   }
 
   /* ---------- Uploaded shapes ---------- */
@@ -556,6 +562,10 @@ export function startLab(root: HTMLElement) {
     recipe = changePiece(recipe, selected!, { tinySize: Number((e.target as HTMLInputElement).value) });
     void preview();
   });
+  $('[data-piece-near]').addEventListener('input', (e) => {
+    recipe = changePiece(recipe, selected!, { near: Number((e.target as HTMLInputElement).value) });
+    void preview();
+  });
   $('[data-piece-all]').addEventListener('click', () => {
     const { pattern, options } = plan(recipe).art.groups[selected!], own = toPieces(recipe)[selected!];
     accept({ ...recipe, pieces: toPieces(recipe).map((p) => ({ ...p, pattern, ...(options.tiny ? { tiny: own.tiny ?? options.tiny[0], tinySize: own.tinySize } : {}) })) });
@@ -571,21 +581,19 @@ export function startLab(root: HTMLElement) {
       if (selected === null) $('[data-piece]').focus();
       return;
     }
-    const pieces = structuredClone(toPieces(recipe)), [piece] = pieces.splice(selected, 1);
-    const name = silhouettes[plan(recipe).art.groups[selected].shape].label;
-    switch (btn.dataset.pieceDo) {
-      case 'copy': {
-        const twin = structuredClone(piece);
-        twin.at = [Math.min(0.95, piece.at[0] + 0.08), Math.min(0.95, piece.at[1] + 0.06)];
-        pieces.splice(selected, 0, piece);
-        selected = pieces.push(twin) - 1;
-        say(`${name} copied.`);
-        break;
-      }
-      case 'back': pieces.unshift(piece); selected = 0; say(`${name} sent behind the others.`); break;
-      default: selected = pieces.push(piece) - 1; say(`${name} brought to the front.`);
+    const name = silhouettes[plan(recipe).art.groups[selected].shape].label, what = btn.dataset.pieceDo;
+    if (what === 'copy') {
+      const pieces = structuredClone(toPieces(recipe)), piece = pieces[selected], twin = structuredClone(piece);
+      twin.at = [Math.min(0.95, piece.at[0] + 0.08), Math.min(0.95, piece.at[1] + 0.06)];
+      selected = pieces.push(twin) - 1;
+      say(`${name} copied.`);
+      accept({ ...recipe, pieces });
+      return;
     }
-    accept({ ...recipe, pieces });
+    const next = stackPiece(recipe, selected, what === 'front');
+    selected = next.at;
+    say(what === 'front' ? `${name} brought to the front.` : `${name} sent behind the others.`);
+    accept(next.recipe);
   });
   $('[data-only="moved"]').addEventListener('click', () => { selected = null; say('Shapes are back where they started.'); accept({ ...recipe, pieces: null }); $('[data-piece]').focus(); });
 

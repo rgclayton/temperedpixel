@@ -71,7 +71,7 @@ export async function makeMarks(art: Art, rest: () => Promise<boolean>): Promise
   const { kind, options } = art.backdrop;
   if (kind === 'none') return { behind: [], page: null, groups };
   const page = maskField(art.w, art.h, (ctx) => {
-    for (const { shape, size, spots } of art.groups) for (const { x, y, rot } of spots) {
+    for (const { shape, size, spots, beyond } of art.groups) if (!beyond) for (const { x, y, rot } of spots) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
@@ -131,7 +131,7 @@ const brightness = (c: Rgb) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 /* ---------- Painting ---------- */
 
 /** Paints a plan at any size: `px` is pixels per unit, so preview and print differ only in sharpness. */
-export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
+export function createPainter(out: Ctx, { near, depth, look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
   const { w, h, groups } = art, r = rng(`${colors.seed}:paint`), { lines, feel, focus } = set;
   const all = [...colors.bg, ...colors.inks], light = (c: string) => hexToLab(c)[0];
   const dark = mix(all.reduce((a, b) => (light(a) < light(b) ? a : b)), '#120c1c', 0.55);
@@ -168,7 +168,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   // Lines get their own layer whenever something has to happen to them as a whole
   const visible = shown.filter((s) => s.look.use !== 'guide' && s.look.strength > 0);
   let mask = lineMask(shown, art, tints, lines.front, lines.frontAmount, set.strokes.filter((s) => s.on === 'lines'));
-  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0 || feel.hand > 1;
+  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0 || feel.hand > 1 || near !== null;
   const layer = () => {
     const [, c] = sheet(out.canvas.width, out.canvas.height);
     c.setTransform(px, 0, 0, px, 0, 0);
@@ -190,7 +190,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     return colors.bg.every((g) => { const b = hexToLab(g); return Math.hypot(a[0] - b[0], (a[1] - b[1]) * 2, (a[2] - b[2]) * 2) > 0.24; });
   });
   // Keep lines readable where the photo behind them is a similar brightness
-  const under = visible.length || strong ? (() => {
+  const under = visible.length || strong || near ? (() => {
     const small = 220 / Math.max(w, h), [, c] = sheet(w * small, h * small);
     c.imageSmoothingQuality = 'high';
     c.drawImage(out.canvas, 0, 0, c.canvas.width, c.canvas.height);
@@ -233,6 +233,66 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     return { fill: shapePhoto ? null : fill, beads, tone: ramp(plain || own ? [light(fill) > 0.6 ? dark : readable(paper, fill)] : colors.inks.map((c) => readable(c, fill, 0.34)), colors.gradient) };
   });
 
+  /** Far shapes sink into the air between, toward whatever color is behind them */
+  const hazy = near?.map((n, g) => {
+    const { x, y } = groups[g].spots[0], air = under && x > 0 && y > 0 && x < w && y < h ? under(x, y) : toRgb(ground);
+    return { air, k: depth * 0.68 * (1 - n) ** 1.3 };
+  });
+  if (hazy) skins.forEach((skin, g) => {
+    const { air, k } = hazy[g], { fill, beads, tone } = skin, thin = (c: Rgb) => blend(c, air, k);
+    Object.assign(skin, { fill: fill && hexOf(thin(toRgb(fill))), beads: (t: number) => thin(beads(t)), tone: (t: number) => thin(tone(t)) });
+  });
+  // Farthest first
+  const order = groups.map((_, g) => g).sort((a, b) => (near ? near[a] - near[b] : 0) || a - b);
+
+  /** Soft shadows, made small and stretched, since blur hides the difference */
+  const casts = near?.map((n, g) => {
+    const { shape, size } = groups[g], blur = depth * lerp(3, 15, n), pad = blur * 3, [hw, hh] = halfExtent(shape, size), k = Math.min(2, 700 / Math.max(hw, hh)), away = (hw + hh) * 4;
+    const [canvas, c] = sheet((hw + pad) * 2 * k, (hh + pad) * 2 * k);
+    c.shadowColor = mix(dark, '#000000', 0.5);
+    c.shadowBlur = blur * 2 * k;
+    c.shadowOffsetX = away * k;
+    c.scale(k, k);
+    c.translate(hw + pad - away, hh + pad);
+    fillSilhouette(c, shape, size);
+    return (to: Ctx, { x, y, rot }: { x: number; y: number; rot: number }) => {
+      const far = depth * lerp(2, 17, n);
+      to.save();
+      to.globalAlpha *= depth * lerp(0.35, 0.85, n);
+      to.translate(x + far * 0.55, y + far);
+      to.rotate(rot);
+      to.drawImage(canvas, -hw - pad, -hh - pad, (hw + pad) * 2, (hh + pad) * 2);
+      to.restore();
+    };
+  });
+  /** Shadows on the background. Shapes without a fill keep it clear inside them. */
+  const shade = (has: (group: number) => boolean) => {
+    if (!casts) return;
+    const k = Math.min(px, 1600 / Math.max(w, h)), [canvas, c] = sheet(w * k, h * k);
+    c.setTransform(k, 0, 0, k, 0, 0);
+    for (const g of order) if (has(g)) for (const spot of groups[g].spots) {
+      casts[g](c, spot);
+      if (skins[g].fill) continue;
+      c.save();
+      c.globalCompositeOperation = 'destination-out';
+      c.translate(spot.x, spot.y);
+      c.rotate(spot.rot);
+      fillSilhouette(c, groups[g].shape, groups[g].size);
+      c.restore();
+    }
+    if (mask) {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = 'destination-in';
+      c.drawImage(mask, 0, 0, canvas.width, canvas.height);
+    }
+    out.save();
+    out.setTransform(px, 0, 0, px, 0, 0);
+    out.globalAlpha = lines.strength;
+    out.imageSmoothingQuality = 'high';
+    out.drawImage(canvas, 0, 0, w, h);
+    out.restore();
+  };
+
   /** Stronger color at the focal point, sinking into `back` away from it */
   const aim = (c: Rgb, x: number, y: number, back: Rgb | null, i?: number): Rgb => {
     if (!strong) return c;
@@ -254,7 +314,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
 
   const style = art.backdrop.kind === 'none' ? null : backgroundStyles[art.backdrop.kind];
   const fade = Math.min(1, backdropStrength * 2), boost = Math.max(0, backdropStrength * 2 - 1);
-  if (style && fade) add(marks.behind.length, -1, (i) => {
+  const backdrop = () => { if (style && fade) add(marks.behind.length, -1, (i) => {
     const mark = marks.behind[i];
     const near = (x: number, y: number) => mark.near ?? Math.exp(marks.page!.at(x, y) / style.reach);
     // Runs of one line have to fade together
@@ -304,9 +364,12 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     for (let k = 0; k <= 6; k++) across.addColorStop(k / 6, color(lerp(a[0], b[0], k / 6), lerp(a[1], b[1], k / 6)));
     ctx.fillStyle = across;
     ctx.fill('evenodd');
-  });
+  }); };
 
-  groups.forEach((group, g) => {
+  const between = order.find((g) => !groups[g].beyond);
+  order.forEach((g) => {
+    if (g === between) backdrop();
+    const group = groups[g];
     const { field, marks: list } = marks.groups[g], { fill, tone, beads } = skins[g];
     for (const spot of group.spots) {
       const page = strong && under ? under(spot.x, spot.y) : null, flat = fill ? toRgb(fill) : null;
@@ -314,7 +377,14 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       // What marks sink into
       const back = (x: number, y: number) => (!strong ? null : flat ? fillAt(x, y) : under!(x, y));
       // Shapes on top of others cover what's under them
-      if (fill || (stacked && g)) add(1, g, () => {
+      if (fill || casts || (stacked && g)) add(1, g, () => {
+        if (casts) {
+          // Darkens only what's already drawn; the background gets its shadows in `shade`
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-atop';
+          casts[g](ctx, spot);
+          ctx.restore();
+        }
         ctx.save();
         if (!fill) ctx.globalCompositeOperation = 'destination-out';
         ctx.translate(spot.x + (fill ? slipX : 0), spot.y + (fill ? slipY : 0));
@@ -492,6 +562,12 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     return canvas;
   };
   let drawn = 0;
+  // Shapes that haven't been drawn yet don't cast shadows
+  const started = (group: number) => {
+    let start = 0;
+    for (const s of steps) { if (s.group === group) return start < drawn; start += s.count; }
+    return false;
+  };
   let ground0: HTMLCanvasElement | null = null, whole: HTMLCanvasElement | null = null;
   return {
     total,
@@ -508,11 +584,13 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       if (!layered) return;
       if (ground0) out.drawImage(ground0, 0, 0, w, h);
       else { const [canvas, c] = sheet(out.canvas.width, out.canvas.height); c.drawImage(out.canvas, 0, 0); ground0 = canvas; }
+      shade(started);
       paste(ctx.canvas, false);
     },
     finish() {
       if (layered) {
         if (ground0) out.drawImage(ground0, 0, 0, w, h);
+        shade(started);
         paste(ctx.canvas, true);
       }
       wrapUp();
@@ -521,6 +599,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       whole ??= redraw(() => true);
       base(layers);
       mask = lineMask(layers, art, tints, lines.front, lines.frontAmount, strokes.filter((s) => s.on === 'lines'));
+      shade(started);
       paste(whole, false);
       wrapUp();
     },
@@ -528,13 +607,16 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       const rest = redraw((g) => g !== group), one = redraw((g) => g === group);
       return ({ about: [ax, ay], dx, dy, scale, turn }) => {
         base(shown);
+        shade((g) => g !== group && started(g));
         const c = layer();
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.drawImage(rest, 0, 0);
         c.translate((ax + dx) * px, (ay + dy) * px);
         c.rotate(turn);
         c.scale(scale, scale);
-        c.drawImage(one, -ax * px, -ay * px);
+        c.translate(-ax * px, -ay * px);
+        if (casts) { c.save(); c.scale(px, px); for (const spot of groups[group].spots) casts[group](c, spot); c.restore(); }
+        c.drawImage(one, 0, 0);
         paste(c.canvas, false);
         wrapUp();
       };
