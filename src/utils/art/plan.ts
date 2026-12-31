@@ -1,6 +1,7 @@
 import { adjust, hexToLab, labToHex, mix } from './color';
 import { patternIds, type PatternId, type PatternOptions } from './patterns';
-import type { Backdrop, Look, Recipe } from './recipe';
+import type { Mix } from './layers';
+import type { Backdrop, Look, Piece, Recipe } from './recipe';
 import { clamp, lerp, pick, range, rng, shuffle, type Rng } from './rng';
 import { flashShapes, shapeIds, type ShapeId } from './silhouettes';
 
@@ -27,8 +28,13 @@ export interface Colors {
   seed: string;
   gradient: number;
   texture: number;
+  /** A shape's own color, by group */
+  own: (string | undefined)[];
+  /** Which original shape each group came from, and which originals were drawn in beads */
+  ids: number[];
+  beads: boolean[];
 }
-export interface Plan { look: Look; art: Art; colors: Colors }
+export interface Plan { look: Look; art: Art; colors: Colors; mix: Mix; /** Shapes were moved by hand, so they may overlap */ stacked: boolean }
 
 /** Short side in units. Very long canvases get a smaller one, to cap the work. */
 const SHORT = 600, MOST = 700_000;
@@ -38,7 +44,9 @@ export function plan(recipe: Recipe): Plan {
   const { width, height, seeds, density, chaos } = recipe;
   const long = Math.max(width, height) / Math.min(width, height), short = Math.min(SHORT, Math.sqrt(MOST / long));
   const unit = short / Math.min(width, height), w = width * unit, h = height * unit;
-  const places = arrange(recipe, rng(`${seeds.layout}:${recipe.layout}`), w, h);
+  const places = recipe.pieces
+    ? recipe.pieces.map((p) => ({ ...p, ...unpack(p, w, h, recipe.scale) }))
+    : arrange(recipe, rng(`${seeds.layout}:${recipe.layout}`), w, h).map((p, id): Placed => ({ ...p, id }));
 
   // One shape stream per place, so moving things never changes what they are
   const cast = rng(`${seeds.shapes}:cast`);
@@ -50,29 +58,50 @@ export function plan(recipe: Recipe): Plan {
   const picked = fits(recipe.patterns), pool = shuffle(cast, picked.length ? picked : fits(patternIds));
   const base = lerp(6.6, 3.7, density);
 
-  const groups = places.map(({ size, spots }, i): Group => {
-    const pattern = recipe.look === 'beads' ? 'beads' : pool[i % pool.length];
+  const groups = places.map(({ size, spots, id: i, ...own }): Group => {
+    const pattern = recipe.look === 'beads' ? 'beads' : own.pattern && fits([own.pattern]).length ? own.pattern : pool[i % pool.length];
     return {
-      shape: i === 0 || !others.length ? lead : others[(i - 1) % others.length], pattern, size, spots,
+      shape: own.shape ?? (i === 0 || !others.length ? lead : others[(i - 1) % others.length]), pattern, size, spots,
       options: { seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1) },
     };
   });
   return {
     look: recipe.look,
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
-    colors: { ...grounds(recipe), seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture },
+    colors: { ...grounds(recipe), seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
+      ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
+    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish },
+    stacked: recipe.pieces !== null,
   };
 }
 
+const growth = (scale: number) => lerp(0.75, 1.15, scale);
+
+function unpack({ at, size, spots }: Piece, w: number, h: number, scale: number): Place {
+  const k = Math.min(w, h) * growth(scale);
+  return { size: size * k, spots: spots.map(([x, y, rot]) => ({ x: at[0] * w + x * k, y: at[1] * h + y * k, rot })) };
+}
+
+/** Turn the current layout into pieces the user can move. */
+export function toPieces(recipe: Recipe): Piece[] {
+  if (recipe.pieces) return recipe.pieces;
+  const { w, h, groups } = plan(recipe).art, k = Math.min(w, h) * growth(recipe.scale), rings = recipe.layout === 'kaleidoscope';
+  return groups.map(({ size, spots }, id) => {
+    const [x, y] = rings ? [w / 2, h / 2] : [spots[0].x, spots[0].y];
+    return { id, at: [x / w, y / h], size: size / k, spots: spots.map((s) => [(s.x - x) / k, (s.y - y) / k, s.rot]) };
+  });
+}
+
 type Place = { size: number; spots: Spot[] };
+type Placed = Place & Pick<Piece, 'id' | 'shape' | 'pattern' | 'color'>;
 
 function arrange(recipe: Recipe, r: Rng, w: number, h: number): Place[] {
-  const { chaos } = recipe, short = Math.min(w, h), grow = lerp(0.75, 1.15, recipe.scale);
+  const { chaos } = recipe, short = Math.min(w, h), grow = growth(recipe.scale);
   const tilt = (most: number) => (r() - 0.5) * most * chaos;
 
   if (recipe.layout === 'hero') {
-    const size = Math.min(short * 0.45 * grow, short * 0.49);
-    const hero = { size, spots: [{ x: w / 2 + tilt(w * 0.06), y: h / 2 + tilt(h * 0.06), rot: tilt(0.5) }] };
+    const [ax, ay] = recipe.anchor, off = ax !== 0.5 || ay !== 0.5, size = Math.min(short * 0.45 * grow, short * 0.49) * (off ? 0.85 : 1);
+    const hero = { size, spots: [{ x: w * ax + tilt(w * 0.06), y: h * ay + tilt(h * 0.06), rot: tilt(0.5) }] };
     const extras = recipe.look === 'cut' ? 3 + Math.floor(r() * 4) : r() < 0.3 ? 2 + Math.floor(r() * 3) : 0;
     return extras ? [{ ...hero, size: size * 0.8 }, ...scatter(r, w, h, [{ ...hero.spots[0], size: size * 0.8 }], extras, short * 0.17 * grow, chaos)] : [hero];
   }

@@ -1,0 +1,204 @@
+import { photoRect, type Shown } from './compose';
+import { MAX_POINTS, MAX_STROKES, type Stroke } from './layers';
+import type { Move, Painter } from './paint';
+import { toPieces, type Plan } from './plan';
+import type { Piece, Recipe } from './recipe';
+import { clamp } from './rng';
+import { halfExtent } from './silhouettes';
+
+export type Tool = 'view' | 'shapes' | 'photo' | 'brush';
+export interface Host {
+  recipe: () => Recipe;
+  /** The finished picture on screen, or null while one is being drawn */
+  live: () => { plan: Plan; painter: Painter } | null;
+  shown: (r: Recipe) => Shown[];
+  /** Copy the painter's canvas to the screen */
+  flip: () => void;
+  /** Take a changed recipe and redraw */
+  commit: (r: Recipe) => void;
+  tool: () => Tool;
+  layer: () => 0 | 1;
+  brush: () => { on: Stroke['on']; back: boolean; size: number };
+  selected: () => number | null;
+  select: (i: number | null) => void;
+  say: (text: string) => void;
+}
+
+const MIN = 0.03, MAX = 1.4;
+
+/** Move, resize and turn one shape. Distances are shares of the page; `turn` is in radians. */
+export function movePiece(recipe: Recipe, i: number, { dx = 0, dy = 0, scale = 1, turn = 0 }): Recipe {
+  const pieces = structuredClone(toPieces(recipe)), p = pieces[i];
+  if (!p) return recipe;
+  const k = clamp(p.size * scale, MIN, MAX) / p.size, cos = Math.cos(turn), sin = Math.sin(turn);
+  p.at = [clamp(p.at[0] + dx, -0.5, 1.5), clamp(p.at[1] + dy, -0.5, 1.5)];
+  p.size *= k;
+  p.spots = p.spots.map(([x, y, rot]) => [(x * cos - y * sin) * k, (x * sin + y * cos) * k, rot + turn]);
+  return { ...recipe, pieces };
+}
+export function changePiece(recipe: Recipe, i: number, change: Partial<Piece>): Recipe {
+  return { ...recipe, pieces: toPieces(recipe).map((p, k) => (k === i ? { ...p, ...change } : p)) };
+}
+
+/** Where a shape's handles go: its middle, half size and turn, in page units. */
+function frameOf({ art }: Plan, recipe: Recipe, i: number) {
+  const { shape, size, spots } = art.groups[i], piece = toPieces(recipe)[i];
+  const x = piece.at[0] * art.w, y = piece.at[1] * art.h;
+  if (spots.length === 1) { const [hw, hh] = halfExtent(shape, size); return { x, y, hw, hh, rot: spots[0].rot }; }
+  const reach = Math.max(...spots.map((s) => Math.hypot(s.x - x, s.y - y))) + size;
+  return { x, y, hw: reach, hh: reach, rot: 0 };
+}
+
+export function startEditor(overlay: HTMLElement, host: Host) {
+  const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!;
+  let ticket = 0;
+  const soon = (draw: () => void) => { cancelAnimationFrame(ticket); ticket = requestAnimationFrame(() => { draw(); host.flip(); }); };
+
+  function place(move: Partial<Move> = {}) {
+    const now = host.live(), i = host.selected();
+    box.hidden = !now || i === null || host.tool() !== 'shapes' || !now.plan.art.groups[i];
+    if (box.hidden) return;
+    const { art } = now!.plan, f = frameOf(now!.plan, host.recipe(), i!), s = move.scale ?? 1;
+    // Keep the handles reachable when a shape runs off the page
+    const fit = Math.min(1, (Math.min(art.w, art.h) * 0.49) / (Math.max(f.hw, f.hh) * s));
+    box.style.width = `${(f.hw * s * fit * 200) / art.w}%`;
+    box.style.height = `${(f.hh * s * fit * 200) / art.h}%`;
+    box.style.left = `${((f.x + (move.dx ?? 0)) * 100) / art.w}%`;
+    box.style.top = `${((f.y + (move.dy ?? 0)) * 100) / art.h}%`;
+    box.style.transform = `translate(-50%, -50%) rotate(${f.rot + (move.turn ?? 0)}rad)`;
+  }
+
+  function hit({ art }: Plan, x: number, y: number): number | null {
+    let best: number | null = null;
+    art.groups.forEach(({ shape, size, spots }, i) => {
+      const [hw, hh] = halfExtent(shape, size);
+      const inside = spots.some((s) => {
+        const dx = x - s.x, dy = y - s.y, cos = Math.cos(-s.rot), sin = Math.sin(-s.rot);
+        return Math.abs(dx * cos - dy * sin) < hw + 6 && Math.abs(dx * sin + dy * cos) < hh + 6;
+      });
+      if (inside && (best === null || size <= art.groups[best].size)) best = i;
+    });
+    return best;
+  }
+
+  const spot = (e: PointerEvent): [number, number] => {
+    const r = overlay.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+
+  function track(e: PointerEvent, move: (x: number, y: number) => void, done: () => void) {
+    overlay.setPointerCapture(e.pointerId);
+    const onMove = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      for (const step of m.getCoalescedEvents?.().length ? m.getCoalescedEvents() : [m]) move(...spot(step));
+    };
+    const end = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      overlay.removeEventListener('pointermove', onMove);
+      overlay.removeEventListener('pointerup', end);
+      overlay.removeEventListener('pointercancel', end);
+      cancelAnimationFrame(ticket);
+      done();
+    };
+    overlay.addEventListener('pointermove', onMove);
+    overlay.addEventListener('pointerup', end);
+    overlay.addEventListener('pointercancel', end);
+  }
+
+  function dragShape(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+    const { art } = now.plan, [sx, sy] = spot(e), grip = (e.target as HTMLElement).dataset.grip;
+    const i = grip ? host.selected() : hit(now.plan, sx * art.w, sy * art.h);
+    host.select(i);
+    place();
+    if (i === null) return;
+    const f = frameOf(now.plan, host.recipe(), i), size = toPieces(host.recipe())[i].size;
+    const away = (x: number, y: number) => [x * art.w - f.x, y * art.h - f.y], [ax, ay] = away(sx, sy);
+    const change: Move = { about: [f.x, f.y], dx: 0, dy: 0, scale: 1, turn: 0 };
+    let draw: ((m: Move) => void) | null = null;
+    track(e, (x, y) => {
+      if (!draw && Math.hypot((x - sx) * art.w, (y - sy) * art.h) < 4) return;
+      const [bx, by] = away(x, y);
+      if (grip === 'size') change.scale = clamp(size * (Math.hypot(bx, by) / Math.max(1, Math.hypot(ax, ay))), MIN, MAX) / size;
+      else if (grip === 'turn') change.turn = Math.atan2(by, bx) - Math.atan2(ay, ax);
+      else { change.dx = (x - sx) * art.w; change.dy = (y - sy) * art.h; }
+      draw ??= now.painter.lift(i);
+      place(change);
+      soon(() => draw!(change));
+    }, () => {
+      if (draw) host.commit(movePiece(host.recipe(), i, { ...change, dx: change.dx / art.w, dy: change.dy / art.h }));
+    });
+  }
+
+  function dragPhoto(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+    const [sx, sy] = spot(e), start = host.recipe(), at = host.layer(), { x: ox, y: oy } = start.layers[at];
+    let next: Recipe | null = null;
+    track(e, (x, y) => {
+      next = structuredClone(start);
+      next.layers[at].x = clamp(ox + x - sx, -3, 3);
+      next.layers[at].y = clamp(oy + y - sy, -3, 3);
+      const r = next;
+      soon(() => now.painter.reframe(host.shown(r), r.strokes));
+    }, () => { if (next) host.commit(next); });
+  }
+
+  function brush(e: PointerEvent, now: NonNullable<ReturnType<Host['live']>>) {
+    const { art } = now.plan, start = host.recipe(), { on, back, size } = host.brush(), short = Math.min(art.w, art.h);
+    if (start.strokes.length >= MAX_STROKES) { host.say('That is the most brush strokes one piece can hold. Undo or clear some first.'); return; }
+    const photo = on === 'lines' ? null : host.shown(start).find((s) => s.look === start.layers[on === 'photo' ? 0 : 1]);
+    if (on !== 'lines' && !photo) { host.say("That photo isn't showing on the page, so there's nothing to fade."); return; }
+    // Photo strokes stick to the photo, so they follow it when it moves
+    const r = photo ? photoRect(photo.bitmap, photo.look, art.w, art.h) : { x: 0, y: 0, w: art.w, h: art.h };
+    const point = (x: number, y: number) => [(x * art.w - r.x) / r.w, (y * art.h - r.y) / r.h].map((v) => Math.round(clamp(v, -5, 5) * 1e4) / 1e4);
+    const stroke: Stroke = { on, back, size: (size * short) / (photo ? r.w : short), pts: point(...spot(e)) };
+    const next: Recipe = { ...start, strokes: [...start.strokes, stroke] };
+    const draw = () => soon(() => now.painter.reframe(host.shown(next), next.strokes));
+    let [lx, ly] = spot(e);
+    draw();
+    track(e, (x, y) => {
+      if (Math.hypot((x - lx) * art.w, (y - ly) * art.h) < size * short * 0.12 || stroke.pts.length >= MAX_POINTS) return;
+      stroke.pts.push(...point(x, y));
+      lx = x; ly = y;
+      draw();
+    }, () => host.commit(next));
+  }
+
+  overlay.addEventListener('pointerdown', (e) => {
+    const now = host.live(), tool = host.tool();
+    if (!now || tool === 'view' || e.button || !e.isPrimary) return;
+    // Stops the drag from selecting text on the page
+    e.preventDefault();
+    overlay.focus({ preventScroll: true });
+    ({ shapes: dragShape, photo: dragPhoto, brush })[tool](e, now);
+  });
+  overlay.addEventListener('pointermove', (e) => {
+    const now = host.live();
+    ring.hidden = host.tool() !== 'brush' || !now;
+    if (ring.hidden) return;
+    const [x, y] = spot(e), { art } = now!.plan;
+    ring.style.width = `${(host.brush().size * Math.min(art.w, art.h) * 100) / art.w}%`;
+    ring.style.left = `${x * 100}%`;
+    ring.style.top = `${y * 100}%`;
+  });
+  overlay.addEventListener('pointerleave', () => { ring.hidden = true; });
+
+  overlay.addEventListener('keydown', (e) => {
+    const tool = host.tool(), r = host.recipe(), step = e.shiftKey ? 0.05 : 0.01;
+    if ((tool !== 'shapes' && tool !== 'photo') || e.metaKey || e.ctrlKey || e.altKey) return;
+    const [dx, dy] = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key] ?? [0, 0];
+    const scale = e.key === '+' || e.key === '=' ? 1.05 : e.key === '-' || e.key === '_' ? 1 / 1.05 : 1;
+    const turn = tool === 'shapes' ? (e.key === ']' ? 0.0873 : e.key === '[' ? -0.0873 : 0) : 0;
+    if (e.key === 'Escape') { host.select(null); place(); return; }
+    if (!dx && !dy && scale === 1 && !turn) return;
+    e.preventDefault();
+    if (tool === 'photo') {
+      const next = structuredClone(r), look = next.layers[host.layer()];
+      look.x = clamp(look.x + dx, -3, 3); look.y = clamp(look.y + dy, -3, 3); look.zoom = clamp(look.zoom * scale, 0.2, 5);
+      host.commit(next);
+      return;
+    }
+    if (host.selected() === null) host.select(0);
+    host.commit(movePiece(r, host.selected()!, { dx, dy, scale, turn }));
+  });
+
+  return { place };
+}

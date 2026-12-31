@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
+import { changePiece, movePiece } from './edit';
 import { patternIds, patterns } from './patterns';
 import { readPhoto } from './photo';
-import { plan } from './plan';
+import { plan, toPieces } from './plan';
 import { withDpi } from './png';
 import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
@@ -116,4 +117,39 @@ it('withDpi writes one print-size chunk and keeps the rest', async () => {
   expect(at).toBeLessThan(out.indexOf('IDAT'));
   expect(out.readUInt32BE(at + 4)).toBe(11811);
   expect(out.length).toBe(source.length);
+});
+
+describe('arranging by hand', () => {
+  const recipe = make('kaleidoscope'), { art } = plan(recipe);
+
+  it('picking shapes up leaves the picture where it was', () => {
+    const held = plan({ ...recipe, pieces: toPieces(recipe) }).art;
+    held.groups.forEach((g, i) => {
+      expect(g.size).toBeCloseTo(art.groups[i].size, 6);
+      g.spots.forEach((s, k) => expect(Math.hypot(s.x - art.groups[i].spots[k].x, s.y - art.groups[i].spots[k].y)).toBeLessThan(1e-6));
+    });
+  });
+
+  it('changes one shape and leaves the rest alone', () => {
+    const next = plan(changePiece(movePiece(recipe, 1, { dx: 0.1, scale: 1.2 }), 1, { shape: 'eye', color: '#ff0000' }));
+    expect(next.art.groups[1]).toMatchObject({ shape: 'eye', size: expect.closeTo(art.groups[1].size * 1.2, 4) });
+    expect(next.art.groups[1].spots[0].x).not.toBeCloseTo(art.groups[1].spots[0].x, 0);
+    expect(next.art.groups[0].spots[0].x).toBeCloseTo(art.groups[0].spots[0].x, 6);
+    expect(next.colors.own.filter(Boolean)).toEqual(['#ff0000']);
+  });
+
+  it('restacking keeps each shape and pattern', () => {
+    const pieces = toPieces(recipe), kinds = (r: typeof recipe) => plan(r).art.groups.map((g) => [g.shape, g.pattern, g.options.seed]);
+    expect(kinds({ ...recipe, pieces: [...pieces].reverse() })).toEqual(kinds(recipe).reverse());
+  });
+});
+
+it('opens older recipes with plain collage settings, and repairs broken ones', () => {
+  const { layers, lines, strokes, finish, pieces, anchor, photo2, ...old } = make('hero');
+  const opened = parseRecipe(JSON.stringify(old))!;
+  expect(opened).toMatchObject({ layers, lines, strokes: [], finish, pieces: null, anchor: [0.5, 0.5], photo2: null });
+  const bad = parseRecipe(JSON.stringify({ ...old, layers: [{ zoom: 1e9, blend: 'constructor' }], strokes: [{ on: 'nope', pts: [1, 2] }, { on: 'lines', pts: [0.5, 0.5, 9] }], pieces: [] }))!;
+  expect(bad.layers[0]).toMatchObject({ zoom: 5, blend: 'normal' });
+  expect(bad.strokes).toEqual([{ on: 'lines', back: false, size: 0.1, pts: [0.5, 0.5] }]);
+  expect(bad.pieces).toBeNull();
 });

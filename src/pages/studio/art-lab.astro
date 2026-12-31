@@ -1,9 +1,10 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { blends, borders, fades, fronts, styles, tones, uses } from '../../utils/art/layers';
 import { moods } from '../../utils/art/moods';
 import { patternIds, patterns } from '../../utils/art/patterns';
 import { backdrops, layouts, looks, MAX_INCHES, MIN_INCHES, sources } from '../../utils/art/recipe';
-import { basicShapes, flashShapes, silhouettes } from '../../utils/art/silhouettes';
+import { basicShapes, flashShapes, shapeIds, silhouettes } from '../../utils/art/silhouettes';
 
 // Unlisted prototype: art generator, phase 1 (see /studio labs)
 const formats = [
@@ -39,7 +40,27 @@ const finish = [
     <div class="bench">
       <section class="stage-col" aria-label="Artwork">
         <div class="stage" data-stage>
-          <canvas data-canvas role="img" aria-label="Generated art"></canvas>
+          <div class="easel">
+            <canvas data-canvas role="img" aria-label="Generated art"></canvas>
+            <div class="overlay" data-overlay tabindex="0" role="application" aria-label="Arrange the artwork. Arrow keys move, plus and minus resize, square brackets turn.">
+              <div class="box" data-box hidden><span class="grip turn" data-grip="turn"></span><span class="grip size" data-grip="size"></span></div>
+              <div class="ring" data-ring hidden></div>
+            </div>
+          </div>
+        </div>
+        <div class="tools" role="group" aria-label="Canvas tools">
+          <button type="button" class="chip" data-tool="shapes" aria-pressed="false">Move shapes</button>
+          <button type="button" class="chip" data-tool="photo" aria-pressed="false">Move photo</button>
+          <button type="button" class="chip" data-tool="brush" aria-pressed="false">Fade brush</button>
+          <button type="button" class="btn quiet undo" data-undo disabled>Undo</button>
+        </div>
+        <div class="brush" data-only="brush" hidden>
+          <label class="field"><span class="label">Brush on</span>
+            <select data-brush-on><option value="lines">Line work</option><option value="photo">First photo</option><option value="photo2">Second photo</option></select></label>
+          <label class="field"><span class="label">Brush does</span>
+            <select data-brush-mode><option value="fade">Fade away</option><option value="back">Bring back</option></select></label>
+          <label class="dial"><span>Brush size</span><input type="range" min="0.03" max="0.6" step="0.01" value="0.2" data-brush-size /></label>
+          <button type="button" class="link" data-only="strokes" hidden>Clear all fades</button>
         </div>
         <div class="under">
           <button type="button" class="btn" data-build>Replay build</button>
@@ -59,18 +80,72 @@ const finish = [
         </div>
 
         <div class="group">
-          <h2 class="label">Your photo</h2>
+          <h2 class="label">Your photos</h2>
           <div class="row">
             <button type="button" class="btn" data-photo-pick>Choose a photo</button>
-            <button type="button" class="btn quiet" data-photo-clear hidden>Remove</button>
+            <button type="button" class="btn quiet" data-photo-pick2 data-only="photo" hidden>Second photo</button>
           </div>
           <input type="file" accept="image/*" data-photo hidden />
           <p class="note" data-photo-note></p>
           <div class="stack" data-only="photo" hidden>
+            <label class="field"><span class="label">Photo style</span>
+              <select data-style>
+                <option value="any">Surprise me</option>
+                {Object.entries(styles).map(([id, label]) => <option value={id}>{label}</option>)}
+              </select></label>
             <label class="field"><span class="label">Colors from</span>
               <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
-            <label class="dial"><span>Photo amount <small data-out="photoAmount" aria-hidden="true"></small></span>
+            <label class="dial"><span>Photo's effect on the lines <small data-out="photoAmount" aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
+            <details>
+              <summary>Adjust photo</summary>
+              <div class="stack">
+                <div class="row" data-only="pair" role="group" aria-label="Photo to adjust" hidden>
+                  <button type="button" class="chip" data-layer="0" aria-pressed="true">First</button>
+                  <button type="button" class="chip" data-layer="1" aria-pressed="false">Second</button>
+                </div>
+                <p class="note" data-photo-two></p>
+                <label class="field"><span class="label">Show it</span>
+                <select data-set="layer.use">{Object.entries(uses).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <div class="stack" data-only="placed">
+                <label class="dial"><span>Opacity <small data-out="layer.strength" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-set="layer.strength" /></label>
+                <label class="dial"><span>Zoom <small data-out="layer.zoom" aria-hidden="true"></small></span>
+                <input type="range" min="0.2" max="5" step="0.01" data-set="layer.zoom" /></label>
+                <label class="field"><span class="label">Blending</span>
+                <select data-set="layer.blend">{Object.entries(blends).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <label class="field"><span class="label">Color treatment</span>
+                <select data-set="layer.tone">{Object.entries(tones).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <label class="field"><span class="label">Fade</span>
+                <select data-set="layer.fade">{Object.entries(fades).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <div data-only="fade"><label class="dial"><span>Fade amount <small data-out="layer.fadeAmount" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-set="layer.fadeAmount" /></label></div>
+                </div>
+                <button type="button" class="btn quiet" data-photo-clear>Remove this photo</button>
+              </div>
+            </details>
+            <p class="note" data-photo-sharp></p>
+          </div>
+        </div>
+
+        <div class="group">
+          <label class="field"><span class="label">Selected shape</span><select data-piece></select></label>
+          <button type="button" class="link start" data-only="moved" hidden>Reset shape changes</button>
+          <div class="stack" data-only="piece" hidden>
+            <label class="field"><span class="label">Shape</span>
+              <select data-piece-shape>{shapeIds.map((id) => <option value={id}>{silhouettes[id].label}</option>)}</select></label>
+            <label class="field"><span class="label">Pattern</span>
+              <select data-piece-pattern>{patternIds.map((id) => <option value={id}>{patterns[id].label}</option>)}</select></label>
+            <div class="row">
+              <label class="color">Color <input type="color" data-piece-color /></label>
+              <button type="button" class="link" data-piece-plain hidden>Use the mood's colors</button>
+            </div>
+            <div class="row">
+              <button type="button" class="chip" data-piece-do="copy">Duplicate</button>
+              <button type="button" class="chip" data-piece-do="back">Send behind</button>
+              <button type="button" class="chip" data-piece-do="front">Bring to front</button>
+              <button type="button" class="chip" data-piece-do="remove">Remove</button>
+            </div>
           </div>
         </div>
 
@@ -134,6 +209,41 @@ const finish = [
         </div>
 
         <div class="group">
+          <details>
+            <summary>Line work</summary>
+            <div class="stack">
+                <label class="dial"><span>Opacity <small data-out="lines.strength" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-set="lines.strength" /></label>
+                <label class="field"><span class="label">Blending</span>
+                <select data-set="lines.blend">{Object.entries(blends).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <div class="stack" data-only="page" hidden>
+                <label class="field"><span class="label">Lines go behind</span>
+                <select data-set="lines.front">{Object.entries(fronts).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <div data-only="front"><label class="dial"><span>How much comes forward <small data-out="lines.frontAmount" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-set="lines.frontAmount" /></label></div>
+                </div>
+            </div>
+          </details>
+          <details>
+            <summary>Border and signature</summary>
+            <div class="stack">
+                <label class="field"><span class="label">Border</span>
+                <select data-set="finish.border">{Object.entries(borders).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+                <div data-only="border"><label class="dial"><span>Border width <small data-out="finish.borderSize" aria-hidden="true"></small></span>
+                <input type="range" min="0" max="1" step="0.01" data-set="finish.borderSize" /></label></div>
+                <label class="field"><span class="label">Title</span><input type="text" maxlength="80" data-set="finish.title" /></label>
+                <label class="field"><span class="label">Date</span><input type="text" maxlength="80" data-set="finish.date" /></label>
+                <div class="field"><span class="label" id="sign-label">Sign here</span>
+                  <canvas class="pad" width="536" height="180" data-sign role="img" aria-labelledby="sign-label"></canvas></div>
+                <div class="row">
+                  <button type="button" class="link" data-only="signed" hidden>Clear signature</button>
+                  <button type="button" class="link" data-only="resign" hidden>Use my last signature</button>
+                </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="group">
           <label class="field"><span class="label">Print size</span>
             <select data-format>
               {formats.map(([id, label]) => <option value={id}>{label}</option>)}
@@ -182,15 +292,29 @@ const finish = [
 
   .stage {
     display: grid; place-items: center; padding: clamp(12px, 2.5vw, 32px);
-    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; overflow: clip;
   }
   .stage.dropping { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
-  canvas {
+  [data-canvas] {
     --ratio: 0.8;
     display: block; aspect-ratio: var(--ratio); height: auto;
-    width: min(100%, calc((100vh - 250px) * var(--ratio)));
-    min-width: min(100%, 240px); box-shadow: var(--shadow-shot);
+    width: 100%; box-shadow: var(--shadow-shot);
   }
+  .easel { --ratio: 0.8; position: relative; width: min(100%, calc((100vh - 300px) * var(--ratio))); min-width: min(100%, 240px); }
+  .overlay { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
+  .overlay[data-tool='view'] { pointer-events: none; }
+  .overlay:not([data-tool='view']) { touch-action: none; }
+  .overlay[data-tool='shapes'], .overlay[data-tool='photo'] { cursor: grab; }
+  .overlay[data-tool='brush'] { cursor: crosshair; }
+  .overlay:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+  .box, .ring { position: absolute; border: 2px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.6); box-sizing: border-box; }
+  .ring { aspect-ratio: 1; border-width: 1px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .grip { position: absolute; width: 28px; height: 28px; background: radial-gradient(circle, #fff 0 7px, #111 7px 9px, transparent 9px); }
+  .turn { top: 0; left: 50%; transform: translate(-50%, -50%); cursor: crosshair; }
+  .size { right: 0; bottom: 0; transform: translate(50%, 50%); cursor: nwse-resize; }
+  .tools, .brush { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+  .brush { gap: 14px; align-items: end; }
+  .undo { margin-left: auto; min-height: 34px; }
   .under { display: flex; align-items: center; gap: 16px; min-height: 40px; margin: 14px 0 22px; }
   .status { font-size: 13px; color: var(--text-muted); }
 
@@ -206,6 +330,13 @@ const finish = [
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--border); }
   .group:first-child { padding-top: 0; border-top: 0; }
+  details { min-width: 0; }
+  summary { padding: 8px 0; font-size: 14px; font-weight: 500; cursor: pointer; }
+  details > .stack { padding: 8px 0 12px; }
+  .start { justify-self: start; }
+  .color { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); }
+  .color input { width: 52px; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
+  .pad { width: 100%; color: var(--text); border: 1px solid var(--glass-border); border-radius: 6px; background: var(--bg-card); touch-action: none; cursor: crosshair; }
   .stack { display: grid; gap: 12px; }
   .head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
   .link { padding: 4px 0; border: 0; background: none; font-family: var(--font-body); font-size: 13px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
@@ -215,13 +346,14 @@ const finish = [
   .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
   .field { display: grid; gap: 6px; }
 
-  .btn, .chip, select, input[type='number'] {
+  .btn, .chip, select, input[type='number'], input[type='text'] {
     font-family: var(--font-body); font-size: 14px; font-weight: 450; color: var(--text);
     background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 6px;
     min-height: 40px; padding: 0 14px;
   }
   .btn, .chip { cursor: pointer; transition: border-color 0.2s, background-color 0.2s, color 0.2s; }
   .btn:hover, .chip:hover, select:hover { border-color: var(--accent-text); }
+  .chip:disabled { opacity: 0.5; cursor: default; }
   .btn:disabled { opacity: 0.5; cursor: default; border-color: var(--glass-border); }
   .primary { min-height: 52px; font-size: 16px; font-weight: 600; color: var(--bg); background: var(--accent-text); border-color: transparent; }
   .primary:hover { background: color-mix(in srgb, var(--accent-text) 85%, var(--text)); }
@@ -230,7 +362,7 @@ const finish = [
   .chip { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 17px; }
   .chip[aria-pressed='true'] { background: var(--accent-glow); border-color: var(--accent-text); color: var(--accent-text); }
   .chip[aria-pressed='true']::before { content: '✓ '; }
-  select { width: 100%; }
+  select, input[type='text'] { width: 100%; min-width: 0; }
 
   .dial { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
   .dial span { display: flex; justify-content: space-between; }

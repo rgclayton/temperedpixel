@@ -1,0 +1,114 @@
+import type { PhotoTraits } from './photo';
+import { clamp, pick, range, type Rng } from './rng';
+
+export const uses = { guide: 'Color and mood only', page: 'Background', shape: 'Inside the shapes' } as const;
+export const blends = { normal: 'Normal', multiply: 'Multiply (ink)', screen: 'Screen (glow)', overlay: 'Overlay (punchy)', 'soft-light': 'Soft light' } as const;
+export const tones = { original: 'Original colors', duo: 'Two colors from the mood', wash: 'Wash of mood colors', mono: 'Black and white' } as const;
+export const fades = { none: 'No fade', bottom: 'Toward the bottom', top: 'Toward the top', left: 'Toward the left', right: 'Toward the right', edges: 'Toward the edges', center: 'Toward the center' } as const;
+export const fronts = { none: 'Nothing', dark: 'Dark parts of the photo', light: 'Light parts of the photo' } as const;
+export const borders = { none: 'No border', line: 'Thin line', paper: 'Paper mat', dark: 'Dark mat' } as const;
+/** Ready-made ways to combine a photo with the line work */
+export const styles = {
+  over: 'Lines over the photo', inside: 'Photo inside the shapes', fade: 'Photo fades into color',
+  front: 'Lines behind the subject', ink: 'Ink or glow on the photo', guide: 'Color and mood only',
+} as const;
+
+export type Blend = keyof typeof blends;
+export type Tone = keyof typeof tones;
+export type Fade = keyof typeof fades;
+export type Style = keyof typeof styles;
+
+export interface PhotoLook {
+  use: keyof typeof uses;
+  /** Offset from the middle of the page, as a share of its width and height */
+  x: number;
+  y: number;
+  zoom: number;
+  strength: number;
+  blend: Blend;
+  tone: Tone;
+  fade: Fade;
+  fadeAmount: number;
+}
+export interface LineLook { strength: number; blend: Blend; front: keyof typeof fronts; frontAmount: number }
+/** Fade brush. Points are x, y pairs: shares of the photo, or of the page for lines. */
+export interface Stroke { on: 'photo' | 'photo2' | 'lines'; back: boolean; size: number; pts: number[] }
+export interface Finish {
+  border: keyof typeof borders;
+  borderSize: number;
+  title: string;
+  date: string;
+  /** Pen strokes as x, y pairs; x runs 0 to 1 and y uses the same scale */
+  sign: number[][];
+}
+export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish }
+
+export const MAX_STROKES = 200, MAX_POINTS = 600;
+const plainPhoto: PhotoLook = { use: 'page', x: 0, y: 0, zoom: 1, strength: 1, blend: 'normal', tone: 'original', fade: 'none', fadeAmount: 0.5 };
+const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', frontAmount: 0.4 };
+
+export const plainMix = (): Mix => ({
+  layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
+  lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, title: '', date: '', sign: [] },
+});
+
+export interface StyleChange { photo: PhotoLook; lines: LineLook; look?: 'beads' | 'lines' | 'cut'; backdrop?: 'flow' | 'contour'; anchor: [number, number] }
+
+/** Settings for a style, suited to the photo. Where the photo sits is left alone. */
+export function styleFor(style: Style, now: PhotoLook, photo: PhotoTraits, r: Rng): StyleChange {
+  const base = { ...plainPhoto, x: now.x, y: now.y, zoom: now.zoom };
+  const middle: [number, number] = [0.5, 0.5];
+  switch (style) {
+    case 'guide': return { photo: { ...base, use: 'guide' }, lines: { ...plainLines }, anchor: middle };
+    case 'inside': return { photo: { ...base, use: 'shape' }, lines: { ...plainLines }, look: 'lines', backdrop: pick(r, ['flow', 'contour']), anchor: middle };
+    case 'fade': {
+      const fade = pick(r, ['bottom', 'bottom', 'top', 'edges'] as const);
+      return {
+        photo: { ...base, fade, fadeAmount: range(r, 0.42, 0.58), tone: r() < 0.25 ? 'duo' : 'original' },
+        lines: { ...plainLines }, look: 'beads', backdrop: 'flow', anchor: [0.5, fade === 'bottom' ? 0.66 : fade === 'top' ? 0.36 : 0.5],
+      };
+    }
+    case 'front': return { photo: base, lines: { ...plainLines, front: 'dark', frontAmount: clamp(0.18 + photo.light * 0.35, 0.2, 0.45) }, look: 'lines', backdrop: 'contour', anchor: [range(r, 0.4, 0.6), 0.36] };
+    case 'ink': return {
+      photo: { ...base, tone: pick(r, ['wash', 'wash', 'duo'] as const) },
+      lines: { ...plainLines, blend: photo.light > 0.5 ? 'multiply' : 'screen' }, look: 'lines', backdrop: 'flow', anchor: middle,
+    };
+    default: return { photo: { ...base, tone: r() < 0.2 ? 'duo' : 'original' }, lines: { ...plainLines }, look: 'lines', backdrop: 'contour', anchor: middle };
+  }
+}
+
+export function randomStyle(photo: PhotoTraits, r: Rng): Style {
+  return pick(r, ['over', 'inside', 'fade', 'ink', 'over', ...(photo.contrast > 0.16 ? ['front', 'front'] : [])] as Style[]);
+}
+
+/** Read saved collage settings, falling back to plain ones. */
+export function parseMix(raw: any): Mix {
+  const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback);
+  const one = <T extends object>(all: T, v: any, fallback: keyof T): keyof T => (typeof v === 'string' && Object.hasOwn(all, v) ? (v as keyof T) : fallback);
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const points = (v: unknown, lo: number, hi: number) => {
+    const pts = list(v).slice(0, MAX_POINTS).map((n) => num(n, lo, hi, 0));
+    return pts.length % 2 ? pts.slice(0, -1) : pts;
+  };
+  const plain = plainMix();
+  const layers = plain.layers.map((d, i): PhotoLook => {
+    const v = list(raw?.layers)[i] ?? {};
+    return {
+      use: one(uses, v.use, d.use), x: num(v.x, -3, 3, 0), y: num(v.y, -3, 3, 0), zoom: num(v.zoom, 0.2, 5, 1), strength: num(v.strength, 0, 1, 1),
+      blend: one(blends, v.blend, d.blend), tone: one(tones, v.tone, d.tone), fade: one(fades, v.fade, d.fade), fadeAmount: num(v.fadeAmount, 0, 1, d.fadeAmount),
+    };
+  }) as Mix['layers'];
+  const l = raw?.lines ?? {}, f = raw?.finish ?? {}, text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 80) : '');
+  return {
+    layers,
+    lines: { strength: num(l.strength, 0, 1, 1), blend: one(blends, l.blend, 'normal'), front: one(fronts, l.front, 'none'), frontAmount: num(l.frontAmount, 0, 1, 0.4) },
+    strokes: list(raw?.strokes).slice(0, MAX_STROKES)
+      .filter((s) => ['photo', 'photo2', 'lines'].includes(s?.on))
+      .map((s): Stroke => ({ on: s.on, back: s.back === true, size: num(s.size, 0.001, 3, 0.1), pts: points(s.pts, -5, 5) }))
+      .filter((s) => s.pts.length),
+    finish: {
+      border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), title: text(f.title), date: text(f.date),
+      sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),
+    },
+  };
+}

@@ -1,17 +1,24 @@
+import { photoRect, type Shown } from './compose';
+import { changePiece, startEditor, type Tool } from './edit';
+import { plainMix, type Stroke, type Style } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
-import { createPainter, makeMarks, type Marks, type PhotoSource } from './paint';
+import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
 import { patternIds } from './patterns';
 import { describePhoto, readPhoto, type PhotoTraits } from './photo';
-import { plan, type Plan } from './plan';
+import { plan, toPieces, type Plan } from './plan';
 import { withDpi } from './png';
-import { DPI, firstRecipe, fitSize, layouts, looks, paletteFor, parseRecipe, reroll, type Locks, type Recipe, type Wishes } from './recipe';
-import { shapeIds, silhouettes } from './silhouettes';
+import { DPI, firstRecipe, fitSize, layouts, looks, paletteFor, MAX_PIECES, parseRecipe, reroll, restyle, type Locks, type Recipe, type Wishes } from './recipe';
+import { shapeIds, silhouettes, type ShapeId } from './silhouettes';
 
 interface Photo { name: string; bitmap: ImageBitmap; traits: PhotoTraits }
-interface Kept { recipe: Recipe; photo: Photo | null; mood: Wishes['mood']; thumb: string }
+type Pair = [Photo | null, Photo | null];
+interface State { recipe: Recipe; photos: Pair; mood: Wishes['mood'] }
+interface Kept extends State { thumb: string }
 
 const BUILD_MS = 2600;
 const MAX_KEPT = 12;
+const MAX_UNDO = 60;
+const SIGN_KEY = 'art-lab-signature';
 const PREVIEW_EDGE = 1600;
 /** Marks drawn between clock checks */
 const BATCH = 12;
@@ -33,10 +40,20 @@ export function startLab(root: HTMLElement) {
   const sourceSel = $<HTMLSelectElement>('[data-source]');
   const moodSel = $<HTMLSelectElement>('[data-mood]');
   const formatSel = $<HTMLSelectElement>('[data-format]');
+  const styleSel = $<HTMLSelectElement>('[data-style]');
   const strip = $('[data-kept]');
+  const undoBtn = $<HTMLButtonElement>('[data-undo]');
 
   let recipe = firstRecipe();
-  let photo: Photo | null = null;
+  let photos: Pair = [null, null];
+  let layer: 0 | 1 = 0;
+  let tool: Tool = matchMedia('(pointer: fine)').matches ? 'shapes' : 'view';
+  let selected: number | null = null;
+  let live: { plan: Plan; painter: Painter; canvas: HTMLCanvasElement } | null = null;
+  let past: State[] = [];
+  let last: State | null = null;
+  let changedAt = 0;
+  let undoing = false;
   let kept: Kept[] = [];
   let current: Kept | null = null;
   let run = 0;
@@ -50,7 +67,7 @@ export function startLab(root: HTMLElement) {
     const on = (id: string) => $(`[data-lock="${id}"]`).getAttribute('aria-pressed') === 'true';
     return { layout: on('layout'), color: on('color'), shapes: on('shapes') };
   };
-  const wishes = (): Wishes => ({ look: lookSel.value as Wishes['look'], layout: layoutSel.value as Wishes['layout'], mood: moodSel.value as Wishes['mood'] });
+  const wishes = (): Wishes => ({ look: lookSel.value as Wishes['look'], layout: layoutSel.value as Wishes['layout'], mood: moodSel.value as Wishes['mood'], style: styleSel.value as Wishes['style'] });
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const describe = (r: Recipe) => `${moods[r.mood].label} ${silhouettes[plan(r).art.groups[0].shape].label.toLowerCase()}, ${looks[r.look].toLowerCase()}, ${layouts[r.layout].toLowerCase()}`;
@@ -69,14 +86,23 @@ export function startLab(root: HTMLElement) {
     if (marks && live()) cached = { key, marks };
     return marks;
   }
-  const photoFor = (r: Recipe, p: Photo | null): PhotoSource | null => p && {
-    bitmap: p.bitmap, spot: r.photo?.spots[0] ?? [0.5, 0.5], amount: r.photoAmount, tint: { palette: 0, both: 0.5, photo: 1 }[r.source],
-  };
+  const shownFor = (r: Recipe, from: Pair): Shown[] => r.layers.flatMap((look, i) => {
+    const p = from[i];
+    return p && look.use !== 'guide' ? [{ bitmap: p.bitmap, look, strokes: r.strokes.filter((s) => s.on === (i ? 'photo2' : 'photo')) }] : [];
+  });
+  const photosFor = (r: Recipe, from: Pair): Photos => ({
+    guide: from[0] && {
+      bitmap: from[0].bitmap, spot: r.photo?.spots[0] ?? [0.5, 0.5], amount: r.photoAmount, tint: { palette: 0, both: 0.5, photo: 1 }[r.source],
+      look: r.layers[0].use === 'guide' ? null : r.layers[0],
+    },
+    shown: shownFor(r, from),
+  });
 
   async function show({ animate = false, keep = false } = {}) {
     const id = ++run;
     clearTimeout(pending);
     building = false;
+    live = null;
     const piece = plan(recipe), { w, h } = piece.art;
     const px = PREVIEW_EDGE / Math.max(w, h), width = Math.round(w * px), height = Math.round(h * px);
     const marks = await marksFor(piece, () => id === run);
@@ -89,9 +115,9 @@ export function startLab(root: HTMLElement) {
     // Tweaks draw off-screen and swap in, so the picture never flashes
     const target = animate ? canvas : document.createElement('canvas');
     target.width = width; target.height = height;
-    const painter = createPainter(target.getContext('2d')!, piece, marks, px, photoFor(recipe, photo));
+    const painter = createPainter(target.getContext('2d')!, piece, marks, px, photosFor(recipe, photos));
     const goal = Math.round(painter.total * recipe.stop);
-    canvas.style.setProperty('--ratio', String(w / h));
+    for (const el of [canvas, canvas.parentElement!]) el.style.setProperty('--ratio', String(w / h));
 
     let done = 0;
     const start = performance.now();
@@ -100,6 +126,7 @@ export function startLab(root: HTMLElement) {
       const to = animate ? Math.max(done + 1, Math.round(goal * t)) : goal;
       const until = performance.now() + (animate ? 14 : 40);
       while (done < Math.min(to, goal) && performance.now() < until) { const end = Math.min(to, goal, done + BATCH); painter.draw(done, end); done = end; }
+      if (animate) painter.refresh();
       if (stopRequested) break;
       if (done < goal) await frame();
       if (id !== run) return;
@@ -111,6 +138,9 @@ export function startLab(root: HTMLElement) {
       canvas.getContext('2d')!.drawImage(target, 0, 0);
     }
     building = false;
+    live = { plan: piece, painter, canvas: target };
+    if (selected !== null && selected >= piece.art.groups.length) selected = null;
+    editor.place();
     buildBtn.textContent = 'Replay build';
     canvas.setAttribute('aria-label', `Generated art: ${describe(recipe)}, ${recipe.width} by ${recipe.height} inches`);
     remember(keep);
@@ -123,12 +153,55 @@ export function startLab(root: HTMLElement) {
     const sctx = small.getContext('2d')!;
     sctx.imageSmoothingQuality = 'high';
     sctx.drawImage(canvas, 0, 0, small.width, small.height);
-    const entry: Kept = { recipe: structuredClone(recipe), photo, mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
+    const entry: Kept = { recipe: structuredClone(recipe), photos: [...photos], mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
+    log(entry, asNew);
     if (asNew || !current) kept = [entry, ...kept].slice(0, MAX_KEPT);
     else kept = kept.map((k) => (k === current ? entry : k));
     current = entry;
     paintStrip();
   }
+
+  /** Remember the state before each change. Quick changes in a row, like a slider drag, undo as one. */
+  function log(now: State, asNew: boolean) {
+    const changed = last && (JSON.stringify(last.recipe) !== JSON.stringify(now.recipe) || last.photos.some((p, i) => p !== now.photos[i]));
+    if (changed && !undoing) {
+      if (asNew || performance.now() - changedAt > 700) past = [...past, last!].slice(-MAX_UNDO);
+      changedAt = performance.now();
+    }
+    undoing = false;
+    last = { recipe: now.recipe, photos: now.photos, mood: now.mood };
+    undoBtn.disabled = !past.length;
+  }
+  function restore(state: State) {
+    recipe = structuredClone(state.recipe);
+    photos = [...state.photos];
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photos[0];
+    moodSel.value = state.mood === 'photo' && !photos[0] ? 'any' : state.mood;
+    if (!photos[layer]) layer = 0;
+    selected = null;
+    syncControls();
+  }
+  function undo() {
+    const back = past.pop();
+    if (!back) return;
+    const same = (k: Kept | null) => JSON.stringify(k?.recipe.seeds) === JSON.stringify(back.recipe.seeds);
+    // Undoing a reroll goes back to that piece in the strip instead of replacing this one
+    if (!same(current)) current = kept.find(same) ?? null;
+    const was = selected;
+    restore(back);
+    selected = was;
+    syncControls();
+    undoing = true;
+    say('Undone.');
+    void show();
+  }
+  undoBtn.addEventListener('click', undo);
+  document.addEventListener('keydown', (e) => {
+    if (!root.isConnected || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+    if ((e.target as HTMLElement).matches?.('input[type="text"], input[type="number"], textarea')) return;
+    e.preventDefault();
+    undo();
+  });
 
   function paintStrip() {
     const focused = strip.contains(document.activeElement) ? [...strip.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
@@ -145,11 +218,7 @@ export function startLab(root: HTMLElement) {
       btn.append(img);
       btn.addEventListener('click', () => {
         current = entry;
-        recipe = structuredClone(entry.recipe);
-        photo = entry.photo;
-        moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photo;
-        moodSel.value = entry.mood === 'photo' && !photo ? 'any' : entry.mood;
-        syncControls();
+        restore(entry);
         void show();
       });
       li.append(btn);
@@ -182,8 +251,8 @@ export function startLab(root: HTMLElement) {
     $('[data-only="kaleidoscope"]').hidden = recipe.layout !== 'kaleidoscope';
     $('[data-only="patterns"]').hidden = recipe.look === 'beads';
     $('[data-pick="patterns"][data-id="beads"]').hidden = recipe.look === 'lines';
-    $('[data-only="photo"]').hidden = !photo;
-    $('[data-photo-clear]').hidden = !photo;
+    syncLayers();
+    syncPiece();
     $('[data-mood-now]').textContent = moods[recipe.mood].label;
 
     const size = [recipe.width, recipe.height];
@@ -194,11 +263,117 @@ export function startLab(root: HTMLElement) {
     $<HTMLInputElement>('[data-h]').value = String(recipe.height);
     $<HTMLButtonElement>('[data-turn]').disabled = recipe.width === recipe.height;
     $('[data-pixels]').textContent = `${Math.round(recipe.width * DPI)} × ${Math.round(recipe.height * DPI)} px at ${DPI} DPI`;
+    const [photo] = photos;
     photoNote.textContent = photo
       ? `${photo.name} reads as ${moods[moodForPhoto(photo.traits)].label.toLowerCase()}: ${describePhoto(photo.traits)}.`
       : recipe.photo ? `This piece used ${recipe.photo.name}. Add it again to complete the picture.`
       : 'Its colors, light and mood steer the art. It stays on this device.';
   }
+
+  /* Settings inside the recipe, bound by path. "layer" is whichever photo is being adjusted. */
+  const holder = (path: string): [any, string] => {
+    const [part, key] = path.split('.');
+    return [part === 'layer' ? recipe.layers[layer] : recipe[part as 'lines' | 'finish'], key];
+  };
+  function syncLayers() {
+    for (const input of all<HTMLInputElement | HTMLSelectElement>('[data-set]')) {
+      const [from, key] = holder(input.dataset.set!);
+      if (input !== document.activeElement || input.type !== 'text') input.value = String(from[key]);
+      const out = root.querySelector(`[data-out="${input.dataset.set}"]`);
+      if (out) out.textContent = `${Math.round(from[key] * 100)}%`;
+    }
+    const look = recipe.layers[layer], showing = photos.some((p, i) => p && recipe.layers[i].use !== 'guide');
+    const when: Record<string, boolean> = {
+      photo: !!photos[0], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
+      front: recipe.lines.front !== 'none', page: photos.some((p, i) => p && recipe.layers[i].use === 'page'),
+      border: recipe.finish.border !== 'none', brush: tool === 'brush', signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
+      resign: !recipe.finish.sign.length && !!savedSign(), moved: recipe.pieces !== null,
+    };
+    for (const el of all('[data-only]')) if (el.dataset.only! in when) el.hidden = !when[el.dataset.only!];
+    for (const btn of all('[data-layer]')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.layer) === layer));
+    for (const btn of all<HTMLButtonElement>('[data-tool]')) {
+      if (btn.dataset.tool === 'photo') btn.disabled = !showing;
+      if (btn.disabled && tool === btn.dataset.tool) tool = 'shapes';
+    }
+    for (const btn of all('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === tool));
+    overlay.dataset.tool = tool;
+    const { brushOn } = brushEls;
+    for (const o of brushOn.options) o.disabled = o.value !== 'lines' && !(photos[o.value === 'photo' ? 0 : 1] && recipe.layers[o.value === 'photo' ? 0 : 1].use !== 'guide');
+    if (brushOn.selectedOptions[0]?.disabled) brushOn.value = 'lines';
+    $('[data-photo-two]').textContent = photos[1] ? `Second photo: ${photos[1].name}` : recipe.photo2 ? `This piece also used ${recipe.photo2.name}.` : '';
+    $('[data-photo-sharp]').textContent = sharpness();
+    drawSign();
+  }
+
+  /** Say so when a photo will be soft in print. */
+  function sharpness(): string {
+    const dpi = shownFor(recipe, photos).map(({ bitmap, look }) => bitmap.width / photoRect(bitmap, look, recipe.width, recipe.height).w);
+    const least = Math.round(Math.min(DPI, ...dpi));
+    if (!dpi.length || least >= 200) return '';
+    return `Print sharpness: about ${least} pixels per inch at this size. The lines stay crisp, but the photo will look ${least < 100 ? 'soft' : 'a little soft'} up close.`;
+  }
+
+  /* ---------- One shape at a time ---------- */
+
+  function syncPiece() {
+    const { art, colors } = plan(recipe), names = new Map<string, number>();
+    const sel = $<HTMLSelectElement>('[data-piece]');
+    const options = art.groups.map(({ shape, spots }, i) => {
+      const n = (names.get(shape) ?? 0) + 1;
+      names.set(shape, n);
+      return new Option(`${silhouettes[shape].label}${n > 1 ? ` ${n}` : ''}${spots.length > 1 ? ` (ring of ${spots.length})` : ''}`, String(i));
+    });
+    sel.replaceChildren(new Option('None', ''), ...options);
+    if (selected !== null && !art.groups[selected]) selected = null;
+    sel.value = selected === null ? '' : String(selected);
+    $('[data-only="piece"]').hidden = selected === null;
+    editor.place();
+    if (selected === null) return;
+    const group = art.groups[selected], own = recipe.pieces?.[selected];
+    $<HTMLSelectElement>('[data-piece-shape]').value = group.shape;
+    const pattern = $<HTMLSelectElement>('[data-piece-pattern]');
+    pattern.value = group.pattern;
+    pattern.disabled = recipe.look === 'beads';
+    pattern.querySelector<HTMLOptionElement>('[value="beads"]')!.disabled = recipe.look === 'lines';
+    $<HTMLInputElement>('[data-piece-color]').value = own?.color ?? colors.inks[0];
+    $('[data-piece-plain]').hidden = !own?.color;
+    $<HTMLButtonElement>('[data-piece-do="copy"]').disabled = art.groups.length >= MAX_PIECES;
+    $<HTMLButtonElement>('[data-piece-do="remove"]').disabled = art.groups.length < 2;
+    $<HTMLButtonElement>('[data-piece-do="back"]').disabled = selected === 0;
+    $<HTMLButtonElement>('[data-piece-do="front"]').disabled = selected === art.groups.length - 1;
+  }
+  const accept = (next: Recipe) => { recipe = next; tweak(); };
+  $('[data-piece]').addEventListener('change', (e) => {
+    const { value } = e.target as HTMLSelectElement;
+    selected = value === '' ? null : Number(value);
+    if (selected !== null) tool = 'shapes';
+    syncControls();
+  });
+  $('[data-piece-shape]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { shape: (e.target as HTMLSelectElement).value as ShapeId })));
+  $('[data-piece-pattern]').addEventListener('change', (e) => accept(changePiece(recipe, selected!, { pattern: (e.target as HTMLSelectElement).value as Recipe['patterns'][number] })));
+  $('[data-piece-color]').addEventListener('input', (e) => accept(changePiece(recipe, selected!, { color: (e.target as HTMLInputElement).value })));
+  $('[data-piece-plain]').addEventListener('click', () => { accept(changePiece(recipe, selected!, { color: undefined })); $('[data-piece-color]').focus(); });
+  for (const btn of all('[data-piece-do]')) btn.addEventListener('click', () => {
+    if (selected === null) return;
+    const pieces = structuredClone(toPieces(recipe)), [piece] = pieces.splice(selected, 1);
+    const name = silhouettes[plan(recipe).art.groups[selected].shape].label;
+    switch (btn.dataset.pieceDo) {
+      case 'copy': {
+        const twin = structuredClone(piece);
+        twin.at = [Math.min(0.95, piece.at[0] + 0.08), Math.min(0.95, piece.at[1] + 0.06)];
+        pieces.splice(selected, 0, piece);
+        selected = pieces.push(twin) - 1;
+        say(`${name} copied.`);
+        break;
+      }
+      case 'back': pieces.unshift(piece); selected = 0; say(`${name} sent behind the others.`); break;
+      case 'front': selected = pieces.push(piece) - 1; say(`${name} brought to the front.`); break;
+      default: selected = null; say(`${name} removed. Undo brings it back.`);
+    }
+    accept({ ...recipe, pieces });
+    if (selected === null) $('[data-piece]').focus();
+  });
+  $('[data-only="moved"]').addEventListener('click', () => { selected = null; say('Shapes are back where they started.'); accept({ ...recipe, pieces: null }); $('[data-piece]').focus(); });
 
   function tweak() {
     syncControls();
@@ -208,7 +383,8 @@ export function startLab(root: HTMLElement) {
   }
 
   function surprise() {
-    recipe = reroll(recipe, locks(), wishes(), photo?.traits ?? null);
+    recipe = reroll(recipe, locks(), wishes(), photos[0]?.traits ?? null);
+    if (!locks().layout) selected = null;
     syncControls();
     say(`New piece: ${describe(recipe)}.`);
     void show({ animate: true, keep: true });
@@ -231,6 +407,7 @@ export function startLab(root: HTMLElement) {
   layoutSel.addEventListener('change', () => {
     if (layoutSel.value === 'any') return;
     recipe.layout = layoutSel.value as Recipe['layout'];
+    recipe.pieces = null;
     tweak();
   });
   backdropSel.addEventListener('change', () => {
@@ -238,13 +415,13 @@ export function startLab(root: HTMLElement) {
     tweak();
   });
   function recolor() {
-    recipe.palette = paletteFor(recipe.mood, recipe.source, photo?.traits ?? null, recipe.seeds.color);
+    recipe.palette = paletteFor(recipe.mood, recipe.source, photos[0]?.traits ?? null, recipe.seeds.color);
     recipe.ownBackground = false;
     tweak();
   }
   moodSel.addEventListener('change', () => {
     if (moodSel.value === 'any') return;
-    recipe.mood = moodSel.value === 'photo' && photo ? moodForPhoto(photo.traits) : (moodSel.value as MoodId);
+    recipe.mood = moodSel.value === 'photo' && photos[0] ? moodForPhoto(photos[0].traits) : (moodSel.value as MoodId);
     recolor();
   });
   sourceSel.addEventListener('change', () => {
@@ -253,6 +430,8 @@ export function startLab(root: HTMLElement) {
   });
   for (const input of all<HTMLInputElement>('[data-dial]')) input.addEventListener('input', () => {
     recipe[input.dataset.dial as 'density'] = Number(input.value);
+    // The number of copies only applies to a fresh layout
+    if (input.dataset.dial === 'symmetry') recipe.pieces = null;
     tweak();
   });
   for (const chip of all('[data-pick]')) chip.addEventListener('click', () => {
@@ -299,7 +478,8 @@ export function startLab(root: HTMLElement) {
 
   /* ---------- Photo ---------- */
 
-  async function addPhoto(file: File) {
+  let adding: 0 | 1 = 0;
+  async function addPhoto(file: File, slot: 0 | 1 = photos[0] ? adding : 0) {
     let bitmap: ImageBitmap;
     try {
       bitmap = await createImageBitmap(file);
@@ -317,16 +497,30 @@ export function startLab(root: HTMLElement) {
     sctx.drawImage(bitmap, 0, 0, small.width, small.height);
     const traits = readPhoto(sctx.getImageData(0, 0, small.width, small.height).data, small.width, small.height);
 
+    const ref = slot ? 'photo2' : 'photo', added = { name: file.name, bitmap, traits };
     // A reopened recipe waiting for this photo should come back exactly, not reroll
-    const completes = !photo && recipe.photo?.name === file.name;
-    photo = { name: file.name, bitmap, traits };
-    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = false;
-    if (completes) {
+    const waiting = (['photo', 'photo2'] as const).findIndex((k, i) => !photos[i] && recipe[k]?.name === file.name);
+    if (waiting >= 0) {
+      photos = waiting ? [photos[0], added] : [added, photos[1]];
+      moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photos[0];
       say(`${file.name} added back to the piece.`);
       tweak();
       return;
     }
-    recipe.photo = { name: file.name, spots: traits.spots };
+    photos = slot ? [photos[0], added] : [added, photos[1]];
+    recipe = { ...recipe, [ref]: { name: file.name, spots: traits.spots }, strokes: recipe.strokes.filter((s) => s.on !== ref) };
+    layer = slot;
+    if (slot) {
+      // The first photo has to be on the page for the two to blend
+      const [first] = recipe.layers;
+      recipe.layers = [first.use === 'guide' ? { ...first, use: 'page' } : first, plainMix().layers[1]];
+      say(`${file.name} added. It fades into your first photo.`);
+      tweak();
+      return;
+    }
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = false;
+    recipe.layers = [plainMix().layers[0], recipe.layers[1]];
+    if (locks().layout) Object.assign(recipe, restyle(recipe, 'over', traits, false));
     if (!locks().color) recipe.source = 'photo';
     moodSel.value = 'photo';
     surprise();
@@ -336,17 +530,112 @@ export function startLab(root: HTMLElement) {
     photoInput.value = '';
     if (file) void addPhoto(file);
   });
-  $('[data-photo-pick]').addEventListener('click', () => photoInput.click());
+  $('[data-photo-pick]').addEventListener('click', () => { adding = 0; photoInput.click(); });
+  $('[data-photo-pick2]').addEventListener('click', () => { adding = 1; photoInput.click(); });
   $('[data-photo-clear]').addEventListener('click', () => {
-    photo = null;
-    recipe.photo = null;
-    if (moodSel.value === 'photo') moodSel.value = 'any';
-    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = true;
+    const plain = plainMix(), gone = layer;
+    const strokes = recipe.strokes.filter((s) => s.on !== (gone ? 'photo2' : 'photo'));
     say('Photo removed.');
-    recipe.source = 'palette';
-    recolor();
+    if (photos[1]) {
+      // The remaining photo becomes the first one
+      if (!gone) { photos = [photos[1], null]; recipe.photo = recipe.photo2; recipe.layers = [recipe.layers[1], plain.layers[1]]; }
+      else { photos = [photos[0], null]; recipe.layers = [recipe.layers[0], plain.layers[1]]; }
+      recipe.strokes = strokes.map((s) => (s.on === 'photo2' ? { ...s, on: 'photo' } : s));
+      recipe.photo2 = null;
+      layer = 0;
+      tweak();
+    } else {
+      photos = [null, null];
+      Object.assign(recipe, { photo: null, photo2: null, layers: plain.layers, lines: plain.lines, strokes, source: 'palette' });
+      if (moodSel.value === 'photo') moodSel.value = 'any';
+      moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = true;
+      recolor();
+    }
     $('[data-photo-pick]').focus();
   });
+  for (const btn of all('[data-layer]')) btn.addEventListener('click', () => { layer = Number(btn.dataset.layer) as 0 | 1; syncControls(); });
+  styleSel.addEventListener('change', () => {
+    if (styleSel.value === 'any' || !photos[0]) return;
+    Object.assign(recipe, restyle(recipe, styleSel.value as Style, photos[0].traits, lookSel.value === 'any'));
+    layer = 0;
+    tweak();
+  });
+  for (const input of all<HTMLInputElement | HTMLSelectElement>('[data-set]')) input.addEventListener('input', () => {
+    // A fresh copy, so earlier states kept for undo don't change
+    recipe = structuredClone(recipe);
+    const [to, key] = holder(input.dataset.set!);
+    to[key] = input.type === 'range' ? Number(input.value) : input.value;
+    tweak();
+  });
+
+  /* ---------- Canvas tools ---------- */
+
+  const overlay = $('[data-overlay]');
+  const brushEls = { brushOn: $<HTMLSelectElement>('[data-brush-on]'), brushSize: $<HTMLInputElement>('[data-brush-size]'), brushMode: $<HTMLSelectElement>('[data-brush-mode]') };
+  const editor = startEditor(overlay, {
+    recipe: () => recipe,
+    live: () => live,
+    shown: (r) => shownFor(r, photos),
+    flip: () => { if (live && live.canvas !== canvas) canvas.getContext('2d')!.drawImage(live.canvas, 0, 0); },
+    commit: accept,
+    tool: () => tool,
+    layer: () => layer,
+    brush: () => ({ on: brushEls.brushOn.value as Stroke['on'], back: brushEls.brushMode.value === 'back', size: Number(brushEls.brushSize.value) }),
+    selected: () => selected,
+    select: (i) => { if (i !== selected) { selected = i; syncPiece(); } },
+    say,
+  });
+  const hints: Record<Tool, string> = {
+    view: '', shapes: 'Drag a shape to move it. Use the corner to resize and the top dot to turn.',
+    photo: 'Drag to move the photo. Zoom is under Adjust photo.', brush: 'Paint over the picture to fade it away.',
+  };
+  for (const btn of all('[data-tool]')) btn.addEventListener('click', () => {
+    tool = tool === btn.dataset.tool ? 'view' : (btn.dataset.tool as Tool);
+    if (tool === 'brush' && brushEls.brushOn.value === 'lines' && shownFor(recipe, photos).length && !recipe.strokes.length) {
+      const id = recipe.layers[layer].use !== 'guide' && layer ? 'photo2' : 'photo';
+      if (!brushEls.brushOn.querySelector<HTMLOptionElement>(`[value="${id}"]`)!.disabled) brushEls.brushOn.value = id;
+    }
+    syncControls();
+    say(hints[tool]);
+  });
+  $('[data-only="strokes"]').addEventListener('click', () => { say('Brush fades cleared.'); accept({ ...recipe, strokes: [] }); $('[data-tool="brush"]').focus(); });
+
+  /* ---------- Signature ---------- */
+
+  const pad = $<HTMLCanvasElement>('[data-sign]');
+  let pen: number[] | null = null;
+  function savedSign(): number[][] | null {
+    try { const v = JSON.parse(localStorage.getItem(SIGN_KEY) ?? 'null'); return Array.isArray(v) && v.length ? v : null; } catch { return null; }
+  }
+  function drawSign() {
+    const c = pad.getContext('2d')!;
+    c.clearRect(0, 0, pad.width, pad.height);
+    c.strokeStyle = getComputedStyle(pad).color;
+    c.lineWidth = 4;
+    c.lineCap = c.lineJoin = 'round';
+    for (const s of [...recipe.finish.sign, ...(pen ? [pen] : [])]) {
+      c.beginPath();
+      for (let i = 0; i < s.length; i += 2) c.lineTo(s[i] * pad.width, s[i + 1] * pad.width);
+      c.stroke();
+    }
+  }
+  const signAt = (e: PointerEvent) => {
+    const r = pad.getBoundingClientRect(), fix = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1e4) / 1e4;
+    return [fix((e.clientX - r.left) / r.width), fix((e.clientY - r.top) / r.width)];
+  };
+  pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); pen = [...signAt(e), ...signAt(e)]; drawSign(); });
+  pad.addEventListener('pointermove', (e) => { if (pen && pen.length < 600) { pen.push(...signAt(e)); drawSign(); } });
+  const setSign = (sign: number[][]) => accept({ ...recipe, finish: { ...recipe.finish, sign } });
+  for (const type of ['pointerup', 'pointercancel']) pad.addEventListener(type, () => {
+    if (!pen) return;
+    const sign = [...recipe.finish.sign, pen].slice(0, 60);
+    pen = null;
+    try { localStorage.setItem(SIGN_KEY, JSON.stringify(sign)); } catch { /* storage is off; the piece still keeps it */ }
+    setSign(sign);
+  });
+  $('[data-only="signed"]').addEventListener('click', () => { setSign([]); $('[data-only="resign"]').focus(); });
+  $('[data-only="resign"]').addEventListener('click', () => { setSign(savedSign() ?? []); $('[data-only="signed"]').focus(); });
+
   const stage = $('[data-stage]');
   stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('dropping'); });
   stage.addEventListener('dragleave', () => stage.classList.remove('dropping'));
@@ -370,7 +659,7 @@ export function startLab(root: HTMLElement) {
 
   async function savePrint() {
     // Work from copies: the visitor can keep playing while the file renders
-    const piece = structuredClone(recipe), source = photoFor(piece, photo);
+    const piece = structuredClone(recipe), source = photosFor(piece, [...photos]);
     const big = document.createElement('canvas');
     big.width = Math.round(piece.width * DPI);
     big.height = Math.round(piece.height * DPI);
@@ -408,7 +697,7 @@ export function startLab(root: HTMLElement) {
 
   $('[data-recipe-save]').addEventListener('click', () => {
     download(new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' }), `${fileName(recipe)}.json`);
-    say(recipe.photo ? 'Recipe saved. Keep your photo too: the recipe only stores its name.' : 'Recipe saved.');
+    say(recipe.photo ? 'Recipe saved. Keep your photos too: the recipe only stores their names.' : 'Recipe saved.');
   });
   const recipeInput = $<HTMLInputElement>('[data-recipe]');
   $('[data-recipe-open]').addEventListener('click', () => recipeInput.click());
@@ -419,12 +708,15 @@ export function startLab(root: HTMLElement) {
     const opened = parseRecipe(await file.text());
     if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
     recipe = opened;
-    if (photo && recipe.photo?.name !== photo.name) photo = null;
-    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photo;
-    moodSel.value = photo ? 'photo' : 'any';
-    lookSel.value = layoutSel.value = 'any';
+    photos = [photos[0]?.name === recipe.photo?.name ? photos[0] : null, photos[1]?.name === recipe.photo2?.name ? photos[1] : null];
+    layer = 0;
+    selected = null;
+    moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photos[0];
+    moodSel.value = photos[0] ? 'photo' : 'any';
+    lookSel.value = layoutSel.value = styleSel.value = 'any';
     syncControls();
-    say(recipe.photo && !photo ? `Recipe opened. Add ${recipe.photo.name} to complete it.` : 'Recipe opened.');
+    const missing = [recipe.photo, recipe.photo2].filter((ref, i) => ref && !photos[i]).map((ref) => ref!.name);
+    say(missing.length ? `Recipe opened. Add ${missing.join(' and ')} to complete it.` : 'Recipe opened.');
     void show({ keep: true });
   });
 
