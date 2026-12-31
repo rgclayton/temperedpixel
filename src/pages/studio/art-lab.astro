@@ -1,7 +1,7 @@
 ---
 import ArtGuide from '../../components/art/ArtGuide.astro';
 import Base from '../../layouts/Base.astro';
-import { blends, borders, fades, fronts, styles, tones, uses } from '../../utils/art/layers';
+import { blends, borders, fades, fronts, outsides, styles, tones, uses } from '../../utils/art/layers';
 import { moods } from '../../utils/art/moods';
 import { patternIds, patterns } from '../../utils/art/patterns';
 import { backdrops, fills, layouts, looks, MAX_INCHES, MIN_INCHES, sources } from '../../utils/art/recipe';
@@ -290,6 +290,8 @@ const shapeGroups = [
           <select data-set="finish.border">{Object.entries(borders).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
           <div data-only="border"><label class="dial"><span>Border width <small data-out="finish.borderSize" aria-hidden="true"></small></span>
           <input type="range" min="0" max="1" step="0.01" data-set="finish.borderSize" /></label></div>
+          <label class="field" data-only="line-border" hidden><span class="label">Outside the line</span>
+          <select data-set="finish.outside">{Object.entries(outsides).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
           <details>
             <summary>Title and signature</summary>
             <div class="stack">

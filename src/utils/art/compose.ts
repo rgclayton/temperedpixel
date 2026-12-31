@@ -208,8 +208,8 @@ export function lineMask(shown: Shown[], art: Art, tints: Tints, front: 'none' |
   return mask;
 }
 
-/** Border, title, date and signature, drawn over everything else. */
-export function finishing(ctx: Ctx, w: number, h: number, px: number, { border, borderSize, title, date, sign }: Finish, { dark, paper }: Tints) {
+/** Border, title, date and signature, drawn over everything else. `ground` paints the bare background. */
+export function finishing(ctx: Ctx, w: number, h: number, px: number, { border, borderSize, outside, title, date, sign }: Finish, { dark, paper }: Tints, ground: () => void) {
   const short = Math.min(w, h), size = short * (0.02 + borderSize * 0.1), words = [title.trim(), date].filter(Boolean).join('  ·  ');
   const signed = sign.length > 0, mat = border === 'paper' || border === 'dark';
   const foot = mat ? Math.max(size, words || signed ? short * 0.085 : 0) : size;
@@ -231,7 +231,17 @@ export function finishing(ctx: Ctx, w: number, h: number, px: number, { border, 
     return light > 0.6 ? dark : paper;
   };
   if (border === 'line') {
-    ctx.strokeStyle = shade(size, size, w - size * 2, h - size * 2);
+    const margin = { white: '#ffffff', paper: '#f6f1e6', dark: '#15131a' }[outside as string];
+    if (outside !== 'art') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.rect(size, size, w - size * 2, h - size * 2);
+      ctx.clip('evenodd');
+      if (margin) { ctx.fillStyle = margin; ctx.fillRect(0, 0, w, h); } else ground();
+      ctx.restore();
+    }
+    ctx.strokeStyle = margin ? (outside === 'dark' ? '#e9e2d4' : '#2a2530') : shade(size, size, w - size * 2, h - size * 2);
     ctx.lineWidth = short * 0.004;
     ctx.strokeRect(size, size, w - size * 2, h - size * 2);
   }

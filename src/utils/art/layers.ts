@@ -7,6 +7,8 @@ export const tones = { original: 'Original colors', duo: 'Two colors from the mo
 export const fades = { none: 'No fade', bottom: 'Toward the bottom', top: 'Toward the top', left: 'Toward the left', right: 'Toward the right', edges: 'Toward the edges', center: 'Toward the center' } as const;
 export const fronts = { none: 'Nothing', dark: 'Dark parts of the photo', light: 'Light parts of the photo' } as const;
 export const borders = { none: 'No border', line: 'Thin line', paper: 'Paper mat', dark: 'Dark mat' } as const;
+/** What's outside a thin line border */
+export const outsides = { art: 'Art runs to the edge', white: 'White margin', paper: 'Warm paper margin', dark: 'Dark margin', ground: 'Background colors' } as const;
 /** Ready-made ways to combine a photo with the line work */
 export const styles = {
   over: 'Lines over the photo', inside: 'Photo inside the shapes', fade: 'Photo fades into color',
@@ -36,6 +38,7 @@ export interface Stroke { on: 'photo' | 'photo2' | 'lines'; back: boolean; size:
 export interface Finish {
   border: keyof typeof borders;
   borderSize: number;
+  outside: keyof typeof outsides;
   title: string;
   date: string;
   /** Pen strokes as x, y pairs; x runs 0 to 1 and y uses the same scale */
@@ -49,7 +52,7 @@ const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', fron
 
 export const plainMix = (): Mix => ({
   layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
-  lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, title: '', date: '', sign: [] },
+  lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
 });
 
 export interface StyleChange { photo: PhotoLook; lines: LineLook; look?: 'beads' | 'lines' | 'cut'; backdrop?: 'flow' | 'contour'; anchor: [number, number] }
@@ -107,7 +110,7 @@ export function parseMix(raw: any): Mix {
       .map((s): Stroke => ({ on: s.on, back: s.back === true, size: num(s.size, 0.001, 3, 0.1), pts: points(s.pts, -5, 5) }))
       .filter((s) => s.pts.length),
     finish: {
-      border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), title: text(f.title), date: text(f.date),
+      border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), outside: one(outsides, f.outside, 'art'), title: text(f.title), date: text(f.date),
       sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),
     },
   };

@@ -362,7 +362,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   };
   const wrapUp = () => {
     out.setTransform(px, 0, 0, px, 0, 0);
-    finishing(out, w, h, px, set.finish, tints);
+    finishing(out, w, h, px, set.finish, tints, () => background(out, w, h, colors));
     grain(out, w, h, colors.texture, colors.seed);
   };
   const redraw = (keep: (group: number) => boolean) => {

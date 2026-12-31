@@ -202,6 +202,12 @@ it('changes only the background when everything else is kept', () => {
   expect(next.backdrop).not.toBe(now.backdrop);
 });
 
+it('leaves the art running past the border in older recipes', () => {
+  const now = make('hero'), { outside, ...older } = now.finish;
+  expect(parseRecipe(JSON.stringify({ ...now, finish: older }))!.finish.outside).toBe('art');
+  expect(parseRecipe(JSON.stringify({ ...now, finish: { ...older, outside: 'white' } }))!.finish.outside).toBe('white');
+});
+
 describe('uploaded shapes', () => {
   const W = 200;
   /** Black ring at 100,100 on white, with a pale shadow and a stray dot */

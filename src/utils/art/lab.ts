@@ -354,7 +354,7 @@ export function startLab(root: HTMLElement) {
       photo: !!photos[0], 'no-photo': !photos[0], 'one-photo': !photos[1], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
       front: recipe.lines.front !== 'none', page: uses('page'), behind: uses('page'),
       'two-colors': recipe.ground.kind !== 'solid', angle: recipe.ground.kind === 'linear' && !uses('page'), 'own-ground': recipe.ownBackground,
-      border: recipe.finish.border !== 'none', brush: tool === 'brush', signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
+      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
       resign: !recipe.finish.sign.length && !!savedSign(), moved: recipe.pieces !== null,
     };
     for (const el of all('[data-only]')) if (el.dataset.only! in when) el.hidden = !when[el.dataset.only!];
