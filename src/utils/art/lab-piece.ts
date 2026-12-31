@@ -1,5 +1,6 @@
 import { addPiece, changePiece, stackPiece } from './edit';
 import { allowed, type Lab } from './lab-state';
+import { pinnedHeight } from './lab-touch';
 import { patterns } from './patterns';
 import { plan, toPieces } from './plan';
 import { MAX_PIECES, type Recipe } from './recipe';
@@ -54,9 +55,10 @@ export function startPiece(lab: Lab) {
   }
 
   $('[data-piece-jump]').addEventListener('click', () => {
-    const title = $('[data-piece]'), header = $('[data-surprise]').closest<HTMLElement>('.group')!;
-    // Clear the site header, plus the Surprise me block when it's pinned
-    const top = getComputedStyle(header).position === 'sticky' ? 66 + header.offsetHeight : 80;
+    const title = $('[data-piece]'), stage = $('[data-stage]'), header = $('[data-surprise]').closest<HTMLElement>('.group')!;
+    // Clear the site header, plus the picture or the Surprise me block when it's pinned
+    const sticks = (el: HTMLElement) => getComputedStyle(el).position === 'sticky';
+    const top = sticks(header) ? 66 + header.offsetHeight : sticks(stage) ? 80 + pinnedHeight(stage) : 80;
     openTab('shapes');
     title.focus({ preventScroll: true });
     scrollTo({ top: scrollY + title.parentElement!.getBoundingClientRect().top - top, behavior: calm() ? 'instant' : 'smooth' });

@@ -1,6 +1,6 @@
 import { backgroundStyles } from './backdrops';
 import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './color';
-import { drawPhotos, finishing, lineMask, sheet, type Shown, type Tints } from './compose';
+import { SLOW_MARKS, drawPhotos, finishing, lineMask, sheet, type Shown, type Tints } from './compose';
 import { noise } from './field';
 import { again, drawInk, fine, handOf, ink, ringOf, scratches, type Inked } from './ink';
 import type { Stroke, Warp } from './layers';
@@ -85,14 +85,14 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
   // Lines get their own layer whenever something has to happen to them as a whole
   const visible = shown.filter((s) => s.look.use !== 'guide' && s.look.strength > 0);
   let mask = lineMask(shown, art, tints, lines.front, lines.frontAmount, set.strokes.filter((s) => s.on === 'lines'));
-  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0 || feel.hand > 1 || near !== null;
-  const layer = () => {
-    const [, c] = sheet(out.canvas.width, out.canvas.height);
+  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0 || feel.hand > 1 || near !== null || (SLOW_MARKS && !sharp);
+  const layer = (busy = false) => {
+    const [, c] = sheet(out.canvas.width, out.canvas.height, busy);
     c.setTransform(px, 0, 0, px, 0, 0);
     c.lineCap = c.lineJoin = 'round';
     return c;
   };
-  let ctx = layered ? layer() : out;
+  let ctx = layered ? layer(true) : out;
   ctx.lineCap = ctx.lineJoin = 'round';
 
   const drift = noise(rng(`${colors.seed}:drift`)), slant = lerp(-0.5, 0.5, r());
@@ -208,6 +208,7 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
     out.imageSmoothingQuality = 'high';
     out.drawImage(canvas, 0, 0, w, h);
     out.restore();
+    canvas.width = 0;
   };
 
   /** Stronger color at the focal point, sinking into `back` away from it */
@@ -455,11 +456,13 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
         s.fillRect(0, 0, width, tall);
         out.drawImage(strip, 0, y);
       }
+      strip.width = 0;
     }
     out.globalAlpha = lines.strength;
     out.globalCompositeOperation = lines.blend === 'normal' ? 'source-over' : lines.blend;
     out.drawImage(source, 0, 0);
     out.restore();
+    if (source !== from) source.width = 0;
   };
   const bends = bender(art, melt, marks.groups.map((g) => g.field), colors.ids);
   let warps = set.warps, melted: Bent | null = null, bent: Bent | null = null;
@@ -476,7 +479,7 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
   };
   const redraw = (keep: (group: number) => boolean) => {
     const before = ctx;
-    ctx = layer();
+    ctx = layer(true);
     let start = 0;
     for (const { count, group, draw } of steps) {
       if (keep(group)) for (let i = 0; i < Math.min(count, drawn - start); i++) draw(i);
@@ -484,7 +487,13 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
     }
     const { canvas } = ctx;
     ctx = before;
-    return canvas;
+    if (!SLOW_MARKS) return canvas;
+    // Copying the finished layer is quicker from the graphics chip
+    const c = layer();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(canvas, 0, 0);
+    canvas.width = 0;
+    return c.canvas;
   };
   let drawn = 0;
   // Shapes that haven't been drawn yet don't cast shadows
@@ -493,7 +502,7 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
     for (const s of steps) { if (s.group === group) return start < drawn; start += s.count; }
     return false;
   };
-  let ground0: HTMLCanvasElement | null = null, whole: HTMLCanvasElement | null = null;
+  let ground0: HTMLCanvasElement | null = null, whole: HTMLCanvasElement | null = null, lifted: HTMLCanvasElement[] = [];
   const repaint = (layers: Shown[], strokes: Stroke[]) => {
     whole ??= redraw(() => true);
     base(layers);
@@ -543,14 +552,16 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
     },
     source: (x, y) => (bent ? sourceOf(bent, x, y) : [x, y]),
     landing: (x, y) => (bent ? landing(bent, x, y) : [x, y]),
-    free() { for (const c of [ctx.canvas, out.canvas, ground0, whole]) if (c && c !== page.canvas) c.width = 0; },
+    free() { for (const c of [ctx.canvas, out.canvas, ground0, whole, ...lifted]) if (c && c !== page.canvas) c.width = 0; },
     lift(group) {
-      const rest = redraw((g) => g !== group), one = redraw((g) => g === group);
+      for (const old of lifted) old.width = 0;
+      const rest = redraw((g) => g !== group), one = redraw((g) => g === group), c = layer();
+      lifted = [rest, one, c.canvas];
       return ({ about: [ax, ay], dx, dy, scale: grow, turn }) => {
         base(shown);
         shade((g) => g !== group && started(g));
-        const c = layer();
         c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, rest.width, rest.height);
         c.drawImage(rest, 0, 0);
         c.translate((ax + dx) * px, (ay + dy) * px);
         c.rotate(turn);

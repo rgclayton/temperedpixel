@@ -1,5 +1,5 @@
 import { photoRect } from './compose';
-import { FOCUS, startEditor, type Tool } from './edit';
+import { coarse, FOCUS, startEditor, type Tool } from './edit';
 import { startGuide } from './lab-guide';
 import { startPhotos } from './lab-photos';
 import { startPiece } from './lab-piece';
@@ -8,6 +8,7 @@ import { startShapes } from './lab-shapes';
 import { startSign } from './lab-sign';
 import { allowed, BATCH, frame, keyOf, list, photosFor, shownFor, toggle, type Lab, type Pair, type Showing } from './lab-state';
 import { startTabs } from './lab-tabs';
+import { startPin, startSliders, startTaps } from './lab-touch';
 import { startVary } from './lab-vary';
 import type { Stroke, Warp } from './layers';
 import { makeMarks, type Marks } from './marks';
@@ -27,6 +28,10 @@ const BUILD_MS = 2600;
 const MAX_KEPT = 12;
 const MAX_UNDO = 60;
 const PREVIEW_EDGE = 1600;
+/** The same on phones and tablets while a slider moves */
+const DRAFT_EDGE = 800;
+/** Drafts slower than this wait for the slider to pause, so it doesn't stick (ms) */
+const SLOW = 250;
 
 /** Runs the page. Returns a function that stops everything when the visitor leaves. */
 export function startLab(root: HTMLElement): () => void {
@@ -56,7 +61,10 @@ export function startLab(root: HTMLElement): () => void {
     pool: { shapes: [], patterns: [] }, mine: [],
     say, sync: syncControls, openTab: (id) => tabs.openTab(id), show, tweak, accept, preview, recolor, surprise, dropLoads, locks, setKeep, wishes, anything, calm,
   };
-  let live: { plan: Plan; painter: Painter; canvas: HTMLCanvasElement } | null = null;
+  type Drawn = { plan: Plan; painter: Painter; canvas: HTMLCanvasElement };
+  let live: Drawn | null = null;
+  /** The last finished picture, kept while the next one is drawn */
+  let drawn: Drawn | null = null;
   let past: State[] = [];
   let last: State | null = null;
   let changedAt = 0;
@@ -73,6 +81,8 @@ export function startLab(root: HTMLElement): () => void {
   let stopRequested = false;
   let drafting = false;
   let stale = false;
+  /** When the last slider change came in, and how long the last draft took */
+  let changed = 0, took = 0;
   let cached: { key: string; marks: Marks } | null = null;
 
   function say(text: string) { status.textContent = text; }
@@ -120,7 +130,7 @@ export function startLab(root: HTMLElement): () => void {
     // Drafts leave the selection box up while the next picture is on its way
     if (!draft) live = null;
     const piece = plan(art), { w, h } = piece.art;
-    const px = PREVIEW_EDGE / Math.max(w, h), width = Math.round(w * px), height = Math.round(h * px);
+    const px = (draft && matchMedia('(pointer: coarse)').matches ? DRAFT_EDGE : PREVIEW_EDGE) / Math.max(w, h), width = Math.round(w * px), height = Math.round(h * px);
     const marks = await marksFor(piece, () => id === run);
     if (!marks || id !== run) return false;
     animate &&= !calm();
@@ -145,7 +155,7 @@ export function startLab(root: HTMLElement): () => void {
       if (animate) painter.refresh();
       if (stopRequested) break;
       if (done < goal) await frame();
-      if (id !== run) return false;
+      if (id !== run) { painter.free(); return false; }
     }
     if (stopRequested) lab.recipe.stop = art.stop = done / painter.total;
     painter.finish();
@@ -154,7 +164,9 @@ export function startLab(root: HTMLElement): () => void {
       canvas.getContext('2d')!.drawImage(target, 0, 0);
     }
     idle();
-    live = { plan: piece, painter, canvas: target };
+    // Phones run out of canvas memory if old pictures wait to be cleaned up
+    if (drawn && !editor.busy()) { drawn.painter.free(); if (drawn.canvas !== canvas) drawn.canvas.width = 0; }
+    live = drawn = { plan: piece, painter, canvas: target };
     if (lab.selected !== null && lab.selected >= piece.art.groups.length) lab.selected = null;
     editor.place();
     canvas.setAttribute('aria-label', `Generated art: ${describe(art)}, ${art.width} by ${art.height} inches`);
@@ -248,6 +260,9 @@ export function startLab(root: HTMLElement): () => void {
 
   /* ---------- Controls ---------- */
 
+  startPin(lab);
+  startSliders(root, signal);
+  startTaps(root, signal);
   const tabs = startTabs(lab), { openTab } = tabs;
   addEventListener('pointerdown', () => { pressed = true; }, { capture: true, signal });
   const piece = startPiece(lab), sign = startSign(lab);
@@ -370,12 +385,19 @@ export function startLab(root: HTMLElement): () => void {
     syncControls();
     clearTimeout(pending);
     stale = true;
-    if (drafting) return;
+    changed = performance.now();
+    if (drafting) {
+      if (took > SLOW) run++;
+      return;
+    }
     drafting = true;
     let done = false, mine = 0;
     while (stale) {
+      while (took > SLOW && performance.now() - changed < 120) await frame();
       stale = false;
+      const start = performance.now();
       done = await show({ draft: true });
+      if (done) took = performance.now() - start;
       mine = run;
       await frame();
     }
@@ -524,19 +546,20 @@ export function startLab(root: HTMLElement): () => void {
     warp: () => ({ kind: warpEls.kind.value as Warp['kind'], size: Number(warpEls.size.value) }),
     selected: () => lab.selected,
     select: (i) => {
-      if (i !== null) openTab('shapes');
+      // On touch screens the settings stay put, so scrolling past the picture can't change them
+      if (i !== null && !coarse()) openTab('shapes');
       if (i === lab.selected && lab.tool !== 'view') return;
       const swapped = (lab.selected === null) !== (i === null);
       lab.selected = i;
       if (lab.tool === 'view') { lab.tool = 'shapes'; syncControls(); } else syncPiece();
       if (swapped) tabs.reveal();
     },
-    empty: () => openTab('background'),
+    empty: () => { if (!coarse()) openTab('background'); },
     remove: piece.removeSelected,
     say,
-  });
+  }, signal);
   const hints: Record<Tool, string> = {
-    view: '', shapes: 'Click a shape to select it, then drag to move. The corner resizes and the top dot turns.',
+    view: '', shapes: `${coarse() ? 'Tap' : 'Click'} a shape to select it, then drag ${coarse() ? 'its box ' : ''}to move. The corner resizes and the top dot turns.`,
     photo: 'Drag to move the photo. Zoom is under Photo.', brush: 'Paint over the picture to fade it away.',
     focus: 'Click or drag to set where the eye should land. The rest gets quieter.',
     warp: 'Drag on the picture to bend it. Swirl, swell and pinch keep going while you hold.',

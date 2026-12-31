@@ -7,10 +7,14 @@ type Ctx = CanvasRenderingContext2D;
 export interface Shown { bitmap: ImageBitmap; look: PhotoLook; strokes: Stroke[] }
 export interface Tints { dark: string; paper: string; bg: [string, string]; inks: string[] }
 
-export function sheet(w: number, h: number): [HTMLCanvasElement, Ctx] {
+/** Safari is many times slower at small marks when the graphics chip draws them */
+export const SLOW_MARKS = typeof navigator !== 'undefined' && /^Apple/.test(navigator.vendor ?? '');
+
+/** A blank canvas. `busy` ones take thousands of small marks. */
+export function sheet(w: number, h: number, busy = false): [HTMLCanvasElement, Ctx] {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(w)); canvas.height = Math.max(1, Math.round(h));
-  const ctx = canvas.getContext('2d', { willReadFrequently: false });
+  const ctx = canvas.getContext('2d', { willReadFrequently: busy && SLOW_MARKS });
   if (!ctx) throw new Error('No canvas');
   return [canvas, ctx];
 }

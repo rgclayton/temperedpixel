@@ -31,6 +31,9 @@ export interface Host {
 }
 
 const MIN = 0.03, MAX = 1.4;
+/** How far from a shape a finger can land and still pick it, in screen pixels */
+const FINGER = 20;
+export const coarse = () => matchMedia('(pointer: coarse)').matches;
 /** Strength a new focal point starts with */
 export const FOCUS = 0.7;
 
@@ -80,9 +83,12 @@ function frameOf({ art }: Plan, recipe: Recipe, i: number) {
 
 type Live = NonNullable<ReturnType<Host['live']>>;
 
-export function startEditor(overlay: HTMLElement, host: Host) {
+export function startEditor(overlay: HTMLElement, host: Host, signal: AbortSignal) {
   const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!, target = overlay.querySelector<HTMLElement>('[data-target]')!;
   let ticket = 0, stop: ((keep: boolean) => void) | null = null;
+  /** On touch screens, scrolling away locks the selected shape until it's tapped again */
+  let locked = false, boxOn: number | null = null, from = 0, dragged = false;
+  const lock = (on: boolean) => { locked = on; from = scrollY; overlay.toggleAttribute('data-locked', on); };
   const soon = (draw: () => void) => { cancelAnimationFrame(ticket); ticket = requestAnimationFrame(() => { draw(); host.flip(); }); };
 
   function place(move: Partial<Move> = {}) {
@@ -94,7 +100,8 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     target.style.left = `${(tx / page.w) * 100}%`;
     target.style.top = `${(ty / page.h) * 100}%`;
     box.hidden = !now || i === null || host.tool() !== 'shapes' || !now.plan.art.groups[i];
-    if (box.hidden) return;
+    if (box.hidden) { boxOn = null; return; }
+    if (boxOn !== i) { boxOn = i; lock(false); }
     const { art } = now!.plan, f = frameOf(now!.plan, host.recipe(), i!), s = move.scale ?? 1, [cx, cy] = seen(f.x + (move.dx ?? 0), f.y + (move.dy ?? 0));
     // Keep the handles reachable when a shape runs off the page
     const fit = Math.min(1, (Math.min(art.w, art.h) * 0.49) / (Math.max(f.hw, f.hh) * s));
@@ -105,19 +112,28 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     box.style.transform = `translate(-50%, -50%) rotate(${f.rot + (move.turn ?? 0)}rad)`;
   }
 
-  /** The shape showing at a spot on the page */
+  /** The shape showing at a spot on the page, or for fingers, the closest one within reach */
   function hit({ plan: { art }, painter }: Live, px: number, py: number): number | null {
+    const reach = coarse() ? (FINGER * art.w) / overlay.clientWidth : 0;
     const [x, y] = painter.source(px, py);
-    let best: number | null = null;
+    let best: number | null = null, near: number | null = null, gap = reach;
     art.groups.forEach(({ shape, size, spots }, i) => {
       const [hw, hh] = halfExtent(shape, size);
       const inside = spots.some((s) => {
         const dx = x - s.x, dy = y - s.y, cos = Math.cos(-s.rot), sin = Math.sin(-s.rot);
-        return Math.abs(dx * cos - dy * sin) < hw + 6 && Math.abs(dx * sin + dy * cos) < hh + 6;
+        const off = Math.max(Math.abs(dx * cos - dy * sin) - hw, Math.abs(dx * sin + dy * cos) - hh);
+        if (off < gap) { gap = off; near = i; }
+        return off < 6;
       });
       if (inside && (best === null || size <= art.groups[best].size)) best = i;
     });
-    return best;
+    return best ?? near;
+  }
+
+  /** The box is held at its smallest size, so it's bigger than the shape */
+  function tight(now: Live, i: number): boolean {
+    const { hw, hh } = frameOf(now.plan, host.recipe(), i), scale = overlay.clientWidth / now.plan.art.w;
+    return Math.min(box.offsetWidth - 2 * hw * scale, box.offsetHeight - 2 * hh * scale) > 4;
   }
 
   const spot = (e: PointerEvent): [number, number] => {
@@ -147,16 +163,20 @@ export function startEditor(overlay: HTMLElement, host: Host) {
 
   function dragShape(e: PointerEvent, now: Live) {
     const { art } = now.plan, [sx, sy] = spot(e), grip = (e.target as HTMLElement).dataset.grip;
-    const i = grip ? host.selected() : hit(now, sx * art.w, sy * art.h);
+    const under = grip ? null : hit(now, sx * art.w, sy * art.h);
+    // Inside the box, a small shape's empty edges still move it
+    const held = host.selected(), boxed = !grip && held !== null && box.contains(e.target as Node);
+    const i = grip || (boxed && (under === null || tight(now, held))) ? held : under;
     host.select(i);
     place();
     if (i === null) { host.empty(); return; }
     const f = frameOf(now.plan, host.recipe(), i), size = toPieces(host.recipe())[i].size;
     const away = (x: number, y: number) => [x * art.w - f.x, y * art.h - f.y], [ax, ay] = away(sx, sy);
     const change: Move = { about: [f.x, f.y], dx: 0, dy: 0, scale: 1, turn: 0 };
+    const slip = e.pointerType === 'touch' ? (6 * art.w) / overlay.clientWidth : 4;
     let draw: ((m: Move) => void) | null = null;
     track(e, (x, y) => {
-      if (!draw && Math.hypot((x - sx) * art.w, (y - sy) * art.h) < 4) return;
+      if (!draw && Math.hypot((x - sx) * art.w, (y - sy) * art.h) < slip) return;
       const [bx, by] = away(x, y);
       if (grip === 'size') change.scale = clamp(size * (Math.hypot(bx, by) / Math.max(1, Math.hypot(ax, ay))), MIN, MAX) / size;
       else if (grip === 'turn') change.turn = Math.atan2(by, bx) - Math.atan2(ay, ax);
@@ -166,6 +186,8 @@ export function startEditor(overlay: HTMLElement, host: Host) {
       soon(() => draw!(change));
     }, (keep) => {
       if (keep && draw) host.commit(movePiece(host.recipe(), i, { ...change, dx: change.dx / art.w, dy: change.dy / art.h }));
+      // A tap picks the shape under it
+      else if (keep && under !== null && under !== i) { host.select(under); place(); }
     });
   }
 
@@ -233,7 +255,11 @@ export function startEditor(overlay: HTMLElement, host: Host) {
 
   overlay.addEventListener('pointerdown', (e) => {
     const now = host.live(), tool = host.tool();
+    dragged = false;
     if (!now || tool === 'view' || e.button || !e.isPrimary) return;
+    // Off the selected shape, a finger scrolls the page or taps
+    if (tool === 'shapes' && e.pointerType === 'touch' && (locked || !box.contains(e.target as Node))) return;
+    dragged = true;
     // Stops the drag from selecting text on the page
     e.preventDefault();
     overlay.focus({ preventScroll: true });
@@ -242,9 +268,14 @@ export function startEditor(overlay: HTMLElement, host: Host) {
   // On touch screens the canvas scrolls the page until a shape is tapped
   overlay.addEventListener('click', (e) => {
     const now = host.live();
-    if (!now || host.tool() !== 'view') return;
-    const [x, y] = spot(e as PointerEvent), i = hit(now, x * now.plan.art.w, y * now.plan.art.h);
-    if (i !== null) host.select(i);
+    const tool = host.tool();
+    if (!now || dragged || (tool !== 'view' && !(tool === 'shapes' && coarse()))) return;
+    const inBox = box.contains(e.target as Node);
+    const [x, y] = spot(e as PointerEvent), i = hit(now, x * now.plan.art.w, y * now.plan.art.h) ?? (inBox ? host.selected() : null);
+    if (i === null && tool === 'view') return;
+    host.select(i);
+    lock(false);
+    place();
   });
   overlay.addEventListener('pointermove', (e) => {
     const now = host.live();
@@ -256,6 +287,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     ring.style.left = `${x * 100}%`;
     ring.style.top = `${y * 100}%`;
   });
+  addEventListener('scroll', () => { if (!locked && !stop && coarse() && Math.abs(scrollY - from) > 40) lock(true); }, { passive: true, signal });
   overlay.addEventListener('pointerleave', () => { ring.hidden = true; });
 
   overlay.addEventListener('keydown', (e) => {
@@ -285,6 +317,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
 
   return {
     place,
+    busy: () => stop !== null,
     /** Drop whatever is being dragged or painted. Returns whether anything was. */
     cancel() { const busy = stop !== null; stop?.(false); return busy; },
   };

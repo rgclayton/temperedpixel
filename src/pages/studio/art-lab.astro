@@ -404,12 +404,14 @@ const shapeGroups = [
     display: block; aspect-ratio: var(--ratio); height: auto;
     width: 100%; box-shadow: var(--shadow-shot);
   }
-  .easel { --ratio: 0.8; position: relative; width: min(100%, calc((100vh - 300px) * var(--ratio))); min-width: min(100%, 240px); }
+  .easel { --ratio: 0.8; position: relative; width: calc(min(100%, (100vh - 300px) * var(--ratio)) * var(--fit, 1)); min-width: calc(min(100%, 240px) * var(--fit, 1)); }
   .overlay { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
   .overlay:not([data-tool='view']) { touch-action: none; }
   .overlay[data-tool='shapes'], .overlay[data-tool='photo'] { cursor: grab; }
   .overlay[data-tool='brush'], .overlay[data-tool='focus'], .overlay[data-tool='warp'] { cursor: crosshair; }
   .overlay:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+  /* Leaves room to grab a small shape between its handles */
+  .box { min-width: 64px; min-height: 64px; }
   .box, .ring { position: absolute; border: 2px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.6); box-sizing: border-box; }
   .ring { aspect-ratio: 1; border-width: 1px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
   .target {
@@ -446,7 +448,7 @@ const shapeGroups = [
   .color { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); }
   .color input { width: 52px; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
   .pad { user-select: none; -webkit-user-select: none; width: 100%; color: var(--text); border: 1px solid var(--glass-border); border-radius: 6px; background: var(--bg-card); touch-action: none; cursor: crosshair; }
-  .stack { display: grid; gap: 12px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .keeps { list-style: none; }
   .head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
   .link { padding: 4px 0; border: 0; background: none; font-family: var(--font-body); font-size: 13px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
@@ -468,7 +470,7 @@ const shapeGroups = [
   .note .link { padding: 0; }
   .note:empty { display: none; }
   .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
-  .field { display: grid; gap: 6px; }
+  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 
   .btn, .chip, select, input[type='number'], input[type='text'] {
     font-family: var(--font-body); font-size: 14px; font-weight: 450; color: var(--text);
@@ -487,6 +489,12 @@ const shapeGroups = [
   .chip[aria-pressed='true'] { background: var(--accent-glow); border-color: var(--accent-text); color: var(--accent-text); }
   .chip[aria-pressed='true']::before { content: '✓ '; }
   select, input[type='text'] { width: 100%; min-width: 0; }
+  /* Safari ignores the height of its own dropdowns */
+  select {
+    appearance: none; -webkit-appearance: none; padding-right: 36px; text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23999' stroke-width='1.5'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px;
+  }
 
   .dial { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
   .dial span { display: flex; justify-content: space-between; }
@@ -500,6 +508,29 @@ const shapeGroups = [
   .swatches input::-webkit-color-swatch { border: 0; border-radius: 5px; }
   .custom label { flex: 1; display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
   .custom input { width: 100%; }
+
+  @media (pointer: coarse) {
+    /* Sideways drags move the slider, up and down still scrolls the page */
+    input[type='range'] { height: 40px; touch-action: pan-y; }
+    /* iPhones zoom the page in on smaller text */
+    select, input[type='text'], input[type='number'] { font-size: 16px; }
+    .box { min-width: 104px; min-height: 104px; }
+    .grip { width: 44px; height: 44px; }
+    /* Only the selected shape's box holds the page still */
+    .overlay[data-tool='shapes'] { touch-action: pan-y pinch-zoom; }
+    .overlay:not([data-locked]) .box { touch-action: none; }
+    [data-locked] .box { border-style: dashed; opacity: 0.6; }
+    [data-locked] .grip { display: none; }
+  }
+
+  /* The picture stays in view above the settings. Keep in step with lab-touch.ts. */
+  @media (max-width: 899px) and (min-height: 500px) {
+    .bench { display: flex; flex-direction: column; gap: 0; }
+    .stage-col { display: contents; }
+    .stage { position: sticky; top: var(--pin, 60px); z-index: 2; margin-bottom: var(--shrink, 0px); }
+    .panel { margin-top: 32px; }
+    .panel :is(button, input, select, summary) { scroll-margin-top: 320px; }
+  }
 
   @media (min-width: 900px) {
     .bench { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }
