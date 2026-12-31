@@ -1,6 +1,6 @@
 import { adjust, chroma, hexToLab, labToHex, type Lab } from './color';
 import type { PhotoTraits } from './photo';
-import { rng, clamp, pick, range, shuffle } from './rng';
+import { rng, clamp, pick, range, type Rng } from './rng';
 
 export interface Palette {
   /** Background gradient, start and end */
@@ -26,6 +26,24 @@ interface Mood {
 const p = (a: string, b: string, ...inks: string[]): Palette => ({ bg: [a, b], inks });
 
 export const moods = {
+  midnight: {
+    label: 'Midnight', density: [0.5, 0.85], chaos: [0.3, 0.6], texture: [0.15, 0.35], sat: 1.6,
+    like: [0.24, 0.17, 0.03, -0.04, 0.08],
+    palettes: [
+      p('#141023', '#5a1f3d', '#12b5b8', '#ffe3a3', '#ff9340', '#f5336f', '#8a3ff0'),
+      p('#120f1f', '#0f3440', '#00a6b4', '#7fe3c0', '#ffd66b', '#ff7a45', '#f0337a'),
+      p('#0f1430', '#4a1a52', '#3f8cff', '#8fe0ff', '#ffe0b0', '#ff6f91', '#b03aef'),
+    ],
+  },
+  vintage: {
+    label: 'Vintage ink', density: [0.5, 0.85], chaos: [0.2, 0.55], texture: [0.2, 0.45], sat: 1.1,
+    like: [0.8, 0.2, 0.02, 0, 0.035],
+    palettes: [
+      p('#f2eadb', '#fff6e6', '#1b2142', '#6b2457', '#b32c45', '#d8432f', '#f0a03a'),
+      p('#f3ead2', '#fbf3df', '#123c4a', '#1f7a78', '#c9a227', '#d95f2b', '#8c1f3f'),
+      p('#efe3d0', '#fff4e2', '#2b1b3d', '#3f3f8f', '#8c3a86', '#d9476b', '#f08a4b'),
+    ],
+  },
   euphoric: {
     label: 'Euphoric', density: [0.55, 0.95], chaos: [0.3, 0.7], texture: [0.1, 0.35], sat: 1.7,
     like: [0.62, 0.2, 0.06, -0.06, 0.11],
@@ -105,7 +123,31 @@ export function moodPalette(id: MoodId, seed: string): Palette {
   const base = pick(r, moods[id].palettes as Palette[]);
   const hue = range(r, -10, 10);
   const bg = base.bg.map((c) => adjust(c, { hue })) as [string, string];
-  return { bg: r() < 0.5 ? bg : [bg[1], bg[0]], inks: shuffle(r, base.inks.map((c) => adjust(c, { hue }))) };
+  return { bg: r() < 0.5 ? bg : [bg[1], bg[0]], inks: rampOrder(r, base.inks.map((c) => adjust(c, { hue }))) };
+}
+
+/** Order inks so neighbors blend well: the shortest path through all of them, in either direction. */
+export function rampOrder(r: Rng, inks: string[]): string[] {
+  const labs = inks.map(hexToLab);
+  let best: number[] = [], shortest = Infinity;
+  const visit = (path: number[], length: number) => {
+    if (length >= shortest) return;
+    if (path.length === inks.length) { best = path; shortest = length; return; }
+    for (let i = 0; i < inks.length; i++) {
+      if (path.includes(i)) continue;
+      const a = labs[path[path.length - 1]], b = labs[i];
+      visit([...path, i], length + (a ? Math.hypot(a[0] - b[0], (a[1] - b[1]) * 2, (a[2] - b[2]) * 2) : 0));
+    }
+  };
+  visit([], 0);
+  const order = best.map((i) => inks[i]);
+  return r() < 0.5 ? order : order.reverse();
+}
+
+/** Half the photo's colors, half the mood's, on the photo's background. */
+export function blendPalettes(photo: Palette, mood: Palette, seed: string): Palette {
+  const inks = [photo.inks[0], photo.inks[2], photo.inks[4], mood.inks[1], mood.inks[3]];
+  return { bg: photo.bg, inks: rampOrder(rng(`${seed}:blend`), inks) };
 }
 
 /** Build a palette from a photo's own colors, pushed toward the mood's intensity. */
@@ -125,7 +167,15 @@ export function photoPalette(t: PhotoTraits, id: MoodId, seed: string): Palette 
     const o = hexToLab(h);
     return Math.hypot(o[0] - lab[0], (o[1] - lab[1]) * 2, (o[2] - lab[2]) * 2) > 0.13;
   });
+  // Distinct hues first, turned up to art strength
+  const angle = ([, a, b]: Lab) => Math.atan2(b, a);
+  for (const lab of t.hues.map((h) => hexToLab(h.hex))) {
+    const near = inks.some((h) => Math.cos(angle(hexToLab(h)) - angle(lab)) > 0.9);
+    if (inks.length < INK_COUNT - 1 && !near) inks.push(push(lab, clamp(lab[0], 0.5, 0.86), 0.13));
+  }
+  let greys = 0;
   for (const { lab } of ranked) {
+    if (chroma(lab) < 0.025 && greys++) continue;
     // Near-greys carry no real hue, so don't tint them
     const ink = push(lab, clamp(lab[0], 0.38, 0.88), chroma(lab) < 0.025 ? 0 : 0.07);
     if (inks.length < INK_COUNT - 1 && apart(hexToLab(ink))) inks.push(ink);
@@ -142,7 +192,7 @@ export function photoPalette(t: PhotoTraits, id: MoodId, seed: string): Palette 
   const bg: [string, string] = dark
     ? [push(base, range(r, 0.16, 0.24), 0.03), push(other, range(r, 0.34, 0.46), 0.06)]
     : [push(base, range(r, 0.88, 0.94), 0.02), push(other, range(r, 0.7, 0.8), 0.05)];
-  return { bg, inks: shuffle(r, inks) };
+  return { bg, inks: rampOrder(r, inks) };
 }
 
 const score = ({ lab, weight }: { lab: Lab; weight: number }) => Math.sqrt(weight) * (0.02 + chroma(lab));

@@ -1,7 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { moods } from '../../utils/art/moods';
-import { families, looks, MAX_INCHES, MIN_INCHES } from '../../utils/art/recipe';
+import { patternIds, patterns } from '../../utils/art/patterns';
+import { backdrops, layouts, looks, MAX_INCHES, MIN_INCHES, sources } from '../../utils/art/recipe';
+import { basicShapes, flashShapes, silhouettes } from '../../utils/art/silhouettes';
 
 // Unlisted prototype: art generator, phase 1 (see /studio labs)
 const formats = [
@@ -16,6 +18,10 @@ const dials = [
   { id: 'density', label: 'Density' },
   { id: 'scale', label: 'Shape size' },
   { id: 'chaos', label: 'Chaos' },
+];
+const shapeGroups = [
+  { label: 'Tattoo flash', ids: flashShapes },
+  { label: 'Basic shapes', ids: basicShapes },
 ];
 const finish = [
   { id: 'gradient', label: 'Gradient' },
@@ -60,11 +66,12 @@ const finish = [
           </div>
           <input type="file" accept="image/*" data-photo hidden />
           <p class="note" data-photo-note></p>
-          <div data-only="photo" hidden>
+          <div class="stack" data-only="photo" hidden>
+            <label class="field"><span class="label">Colors from</span>
+              <select data-source>{Object.entries(sources).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
             <label class="dial"><span>Photo amount <small data-out="photoAmount" aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial="photoAmount" /></label>
           </div>
-          <p class="note warn" data-photo-warn hidden>Parts of this photo may print soft at this size. Use a larger photo or a smaller print.</p>
         </div>
 
         <div class="group">
@@ -73,12 +80,19 @@ const finish = [
               <option value="any">Any look</option>
               {Object.entries(looks).map(([id, label]) => <option value={id}>{label}</option>)}
             </select></label>
+          <label class="field"><span class="label">Layout</span>
+            <select data-layout>
+              <option value="any">Any layout</option>
+              {Object.entries(layouts).map(([id, label]) => <option value={id}>{label}</option>)}
+            </select></label>
+          <label class="field"><span class="label">Background lines</span>
+            <select data-backdrop>{Object.entries(backdrops).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
           {dials.map((d) => (
             <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>
           ))}
           <div data-only="kaleidoscope" hidden>
-            <label class="dial"><span>Mirrors <small data-out="symmetry" aria-hidden="true"></small></span>
+            <label class="dial"><span>Symmetry <small data-out="symmetry" aria-hidden="true"></small></span>
               <input type="range" min="3" max="12" step="1" data-dial="symmetry" /></label>
           </div>
         </div>
@@ -102,12 +116,22 @@ const finish = [
           ))}
         </div>
 
-        <fieldset class="group">
-          <legend class="label">Shapes</legend>
-          {Object.entries(families).map(([id, label]) => (
-            <label class="check"><input type="checkbox" value={id} data-family />{label}</label>
+        <div class="group">
+          <div class="head"><h2 class="label">Shapes</h2><button type="button" class="link" data-clear="shapes" aria-label="Clear shapes" hidden>Clear</button></div>
+          <p class="note">Pick favorites, or none to be surprised.</p>
+          {shapeGroups.map((g) => (
+            <div class="chips" role="group" aria-label={g.label}>
+              {g.ids.map((id) => <button type="button" class="chip" data-pick="shapes" data-id={id} aria-pressed="false">{silhouettes[id].label}</button>)}
+            </div>
           ))}
-        </fieldset>
+        </div>
+
+        <div class="group" data-only="patterns">
+          <div class="head"><h2 class="label">Patterns</h2><button type="button" class="link" data-clear="patterns" aria-label="Clear patterns" hidden>Clear</button></div>
+          <div class="chips" role="group" aria-label="Patterns">
+            {patternIds.map((id) => <button type="button" class="chip" data-pick="patterns" data-id={id} aria-pressed="false">{patterns[id].label}</button>)}
+          </div>
+        </div>
 
         <div class="group">
           <label class="field"><span class="label">Print size</span>
@@ -182,11 +206,13 @@ const finish = [
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 20px 0; border: 0; border-top: 1px solid var(--border); }
   .group:first-child { padding-top: 0; border-top: 0; }
-  /* Floating takes the legend off the border line and into the grid */
-  legend.label { float: left; padding: 0; }
+  .stack { display: grid; gap: 12px; }
+  .head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
+  .link { padding: 4px 0; border: 0; background: none; font-family: var(--font-body); font-size: 13px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+  .link:hover { color: var(--text); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .row, .locks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .note { font-size: 13px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
-  .warn { color: var(--temper-straw); }
   .field { display: grid; gap: 6px; }
 
   .btn, .chip, select, input[type='number'] {
@@ -210,8 +236,6 @@ const finish = [
   .dial span { display: flex; justify-content: space-between; }
   .dial small { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
   input[type='range'] { width: 100%; height: 24px; accent-color: var(--accent-text); }
-  .check { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 14px; color: var(--text-muted); }
-  .check input { width: 18px; height: 18px; accent-color: var(--accent-text); }
   .swatches { display: flex; align-items: center; gap: 6px; }
   .swatches input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 1px solid var(--glass-border); border-radius: 6px; background: none; cursor: pointer; }
   .swatches input::-webkit-color-swatch-wrapper { padding: 0; }
@@ -223,5 +247,6 @@ const finish = [
   @media (min-width: 900px) {
     .bench { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }
     .stage-col { position: sticky; top: 84px; align-self: start; }
+    .panel > .group:first-child { position: sticky; top: 66px; z-index: 1; margin-top: -18px; padding-top: 18px; background: var(--bg); }
   }
 </style>

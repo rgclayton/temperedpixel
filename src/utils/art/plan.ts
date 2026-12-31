@@ -1,0 +1,146 @@
+import { adjust, hexToLab, labToHex, mix } from './color';
+import { patternIds, type PatternId, type PatternOptions } from './patterns';
+import type { Backdrop, Look, Recipe } from './recipe';
+import { clamp, lerp, pick, range, rng, shuffle, type Rng } from './rng';
+import { flashShapes, shapeIds, type ShapeId } from './silhouettes';
+
+export interface Spot { x: number; y: number; rot: number }
+export interface Group {
+  shape: ShapeId;
+  pattern: PatternId;
+  /** Half the longest side */
+  size: number;
+  options: PatternOptions;
+  /** Copies share one drawing, which is what makes a kaleidoscope match all the way round */
+  spots: Spot[];
+}
+/** Everything about a piece except color. */
+export interface Art {
+  w: number;
+  h: number;
+  groups: Group[];
+  backdrop: { kind: Backdrop; options: PatternOptions };
+}
+export interface Colors {
+  bg: [string, string];
+  inks: string[];
+  seed: string;
+  gradient: number;
+  texture: number;
+}
+export interface Plan { look: Look; art: Art; colors: Colors }
+
+/** Short side in units. Very long canvases get a smaller one, to cap the work. */
+const SHORT = 600, MOST = 700_000;
+
+/** Turn a recipe into a plan. Pure: same recipe, same plan. */
+export function plan(recipe: Recipe): Plan {
+  const { width, height, seeds, density, chaos } = recipe;
+  const long = Math.max(width, height) / Math.min(width, height), short = Math.min(SHORT, Math.sqrt(MOST / long));
+  const unit = short / Math.min(width, height), w = width * unit, h = height * unit;
+  const places = arrange(recipe, rng(`${seeds.layout}:${recipe.layout}`), w, h);
+
+  // One shape stream per place, so moving things never changes what they are
+  const cast = rng(`${seeds.shapes}:cast`);
+  const shapes = recipe.shapes.length ? recipe.shapes : shapeIds;
+  const flash = shapes.filter((id) => flashShapes.includes(id));
+  const lead = pick(cast, flash.length && cast() < 0.8 ? flash : shapes);
+  const others = shuffle(cast, shapes.filter((id) => id !== lead)).slice(0, 3);
+  const fits = (ids: PatternId[]) => ids.filter((id) => recipe.look !== 'lines' || id !== 'beads');
+  const picked = fits(recipe.patterns), pool = shuffle(cast, picked.length ? picked : fits(patternIds));
+  const base = lerp(6.6, 3.7, density);
+
+  const groups = places.map(({ size, spots }, i): Group => {
+    const pattern = recipe.look === 'beads' ? 'beads' : pool[i % pool.length];
+    return {
+      shape: i === 0 || !others.length ? lead : others[(i - 1) % others.length], pattern, size, spots,
+      options: { seed: `${seeds.shapes}:${i}`, chaos, gap: base * clamp(size / (short * 0.36), 0.62, 1) },
+    };
+  });
+  return {
+    look: recipe.look,
+    art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
+    colors: { ...grounds(recipe), seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture },
+  };
+}
+
+type Place = { size: number; spots: Spot[] };
+
+function arrange(recipe: Recipe, r: Rng, w: number, h: number): Place[] {
+  const { chaos } = recipe, short = Math.min(w, h), grow = lerp(0.75, 1.15, recipe.scale);
+  const tilt = (most: number) => (r() - 0.5) * most * chaos;
+
+  if (recipe.layout === 'hero') {
+    const size = Math.min(short * 0.45 * grow, short * 0.49);
+    const hero = { size, spots: [{ x: w / 2 + tilt(w * 0.06), y: h / 2 + tilt(h * 0.06), rot: tilt(0.5) }] };
+    const extras = recipe.look === 'cut' ? 3 + Math.floor(r() * 4) : r() < 0.3 ? 2 + Math.floor(r() * 3) : 0;
+    return extras ? [{ ...hero, size: size * 0.8 }, ...scatter(r, w, h, [{ ...hero.spots[0], size: size * 0.8 }], extras, short * 0.17 * grow, chaos)] : [hero];
+  }
+
+  if (recipe.layout === 'group') {
+    const size = short * range(r, 0.27, 0.36) * grow;
+    const first = { x: w * pick(r, [0.36, 0.5, 0.64]), y: h * pick(r, [0.33, 0.42, 0.62]), rot: tilt(1) };
+    first.x = clamp(first.x, size * 0.9, w - size * 0.9);
+    first.y = clamp(first.y, size * 0.9, h - size * 0.9);
+    return [{ size, spots: [first] }, ...scatter(r, w, h, [{ ...first, size }], Math.round(lerp(4, 11, recipe.density)), size * 0.72, chaos)];
+  }
+
+  // Rings of copies around the middle, each turned to face outward
+  const n = recipe.symmetry, x = w / 2, y = h / 2, middle = short * range(r, 0.17, 0.25) * grow;
+  const out: Place[] = [{ size: middle, spots: [{ x, y, rot: 0 }] }];
+  const reach = Math.hypot(w, h) / 2;
+  let edge = middle * 1.02;
+  for (let ring = 0; ring < 6 && edge < reach * 0.96; ring++) {
+    const share = Math.sin(Math.PI / n);
+    // Size and radius depend on each other: touching neighbors, touching the ring inside
+    const size = Math.min((edge * share) / Math.max(0.12, 1 - share), short * 0.2 * grow) * range(r, 0.82, 1);
+    const radius = edge + size;
+    // Wide rings have room for two or three copies per mirror
+    const copies = n * Math.max(1, Math.floor((Math.PI * radius) / (size * 1.08 * n)));
+    const turn = ring % 2 ? Math.PI / copies : 0, flip = r() < 0.3 ? Math.PI : 0;
+    out.push({ size, spots: Array.from({ length: copies }, (_, i) => {
+      const a = (i / copies) * Math.PI * 2 + turn - Math.PI / 2;
+      return { x: x + Math.cos(a) * radius, y: y + Math.sin(a) * radius, rot: a + Math.PI / 2 + flip };
+    }) });
+    edge = radius + size * 0.8;
+  }
+  return out;
+}
+
+/** Fit smaller shapes into the open space, biggest first. */
+function scatter(r: Rng, w: number, h: number, taken: { x: number; y: number; size: number }[], count: number, biggest: number, chaos: number): Place[] {
+  const out: Place[] = [], placed = [...taken];
+  for (let i = 0; i < count; i++) {
+    let best: { x: number; y: number; size: number } | null = null;
+    for (let t = 0; t < 220; t++) {
+      const x = r() * w, y = r() * h;
+      const room = Math.min(...placed.map((p) => Math.hypot(p.x - x, p.y - y) - p.size), (Math.min(x, w - x, y, h - y) + 8) * 1.05);
+      const size = Math.min(room * 0.95, biggest * (1 - (i / count) * 0.6));
+      if (!best || size > best.size) best = { x, y, size };
+    }
+    if (!best || best.size < 22) break;
+    placed.push(best);
+    out.push({ size: best.size, spots: [{ x: best.x, y: best.y, rot: (r() - 0.5) * (0.4 + chaos * 2) }] });
+  }
+  return out;
+}
+
+/** Fit the background to the look: beads glow on dark, line art needs clear dark or light paper. */
+function grounds({ look, palette, ownBackground }: Recipe): { bg: [string, string]; inks: string[] } {
+  if (ownBackground || look === 'cut') return palette;
+  const labs = palette.bg.map(hexToLab), light = (labs[0][0] + labs[1][0]) / 2;
+  const pale = look === 'lines' && light > 0.62;
+  const bg = labs.map(([, a, b], i) => {
+    const c = Math.hypot(a, b) || 1, k = Math.min(1, (pale ? 0.03 : 0.085) / c);
+    return labToHex([pale ? [0.93, 0.97][i] : [0.19, 0.31][i], a * k, b * k]);
+  }) as [string, string];
+  return { bg, inks: palette.inks };
+}
+
+/** Push a color away from its background until it reads clearly. */
+export function readable(ink: string, ground: string, gap = 0.3): string {
+  const a = hexToLab(ink)[0], b = hexToLab(ground)[0];
+  if (Math.abs(a - b) >= gap) return ink;
+  const goal = b > 0.62 || (b > 0.45 && a < b) ? b - gap : b + gap;
+  return goal > 1 || goal < 0 ? mix(ink, b > 0.5 ? '#120c1c' : '#fff6e6', 0.7) : adjust(ink, { light: goal - a });
+}

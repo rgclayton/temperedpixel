@@ -1,59 +1,76 @@
 import { describe, expect, it } from 'vitest';
+import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
+import { patternIds, patterns } from './patterns';
 import { readPhoto } from './photo';
+import { plan } from './plan';
 import { withDpi } from './png';
-import { firstRecipe, fitSize, looks, parseRecipe, reroll, type Locks, type Look } from './recipe';
+import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
-import { compose, type Item } from './scene';
 
 const open = { layout: false, color: false, shapes: false };
-const make = (look: Look, seed = 'test') => {
-  const r = rng(seed);
-  return reroll(firstRecipe(r), open, { look, mood: 'any' }, null, r);
+const make = (layout: Layout) => {
+  const r = rng('test');
+  return reroll(firstRecipe(r), open, { ...anything, look: 'lines', layout }, null, r);
 };
-const again = (recipe: ReturnType<typeof make>, locks: Partial<Locks>) =>
-  reroll(recipe, { ...open, ...locks }, { look: 'any', mood: 'any' }, null, rng('again'));
 
-const places = (items: Item[]) => items.map(({ kind, x, y, size }) => [kind, x, y, size]);
-const drawings = (items: Item[]) => items.map((i) => [i.seed, i.kind === 'motif' ? i.motif : null]);
-const paints = (items: Item[]) => items.map((i) => i.paint);
+describe.each(Object.keys(layouts) as Layout[])('%s', (layout) => {
+  const recipe = make(layout), before = plan(recipe);
+  const again = (locks: Partial<Locks>) => plan(reroll(recipe, { ...open, ...locks }, anything, null, rng('again')));
+  const places = ({ art }: typeof before) => art.groups.map(({ size, spots }) => ({ size, spots }));
+  const drawings = ({ art }: typeof before) => art.groups.map(({ shape, pattern, options }) => [shape, pattern, options.seed]);
 
-describe.each(Object.keys(looks) as Look[])('%s', (look) => {
   it('redraws the same piece from a saved recipe', () => {
-    const recipe = make(look);
-    expect(compose(parseRecipe(JSON.stringify(recipe))!)).toEqual(compose(recipe));
+    expect(plan(parseRecipe(JSON.stringify(recipe))!)).toEqual(before);
   });
 
   it('changes only what is unlocked', () => {
-    const recipe = make(look), before = compose(recipe).items;
+    const recolored = again({ layout: true, shapes: true });
+    expect(recolored.art).toEqual(before.art);
+    expect(recolored.colors).not.toEqual(before.colors);
 
-    const recolored = compose(again(recipe, { layout: true, shapes: true })).items;
-    expect(places(recolored)).toEqual(places(before));
-    expect(drawings(recolored)).toEqual(drawings(before));
-    expect(paints(recolored)).not.toEqual(paints(before));
-
-    const reshaped = compose(again(recipe, { layout: true, color: true })).items;
+    const reshaped = again({ layout: true, color: true });
     expect(places(reshaped)).toEqual(places(before));
-    expect(paints(reshaped)).toEqual(paints(before));
+    expect(reshaped.colors).toEqual(before.colors);
     expect(drawings(reshaped)).not.toEqual(drawings(before));
 
-    const moved = again(recipe, { color: true, shapes: true });
-    expect(moved.palette).toEqual(recipe.palette);
-    expect(moved.families).toEqual(recipe.families);
-    expect(places(compose(moved).items)).not.toEqual(places(before));
+    const moved = again({ color: true, shapes: true });
+    expect(moved.colors.inks).toEqual(before.colors.inks);
+    expect(places(moved)).not.toEqual(places(before));
+    expect(moved.art.groups[0].shape).toBe(before.art.groups[0].shape);
   });
+});
+
+it('uses only the picked shapes and patterns', () => {
+  const { art } = plan({ ...make('group'), shapes: ['skull', 'switchblade'], patterns: ['weave', 'beads'] });
+  expect(new Set(art.groups.map((g) => g.shape))).toEqual(new Set(['skull', 'switchblade']));
+  expect(new Set(art.groups.map((g) => g.pattern))).toEqual(new Set(['weave']));
+});
+
+it.each(patternIds)('%s fills a ring without spilling out of it', (id) => {
+  const size = 200, opacity = new Uint8Array(size * size);
+  for (let i = 0; i < opacity.length; i++) {
+    const d = Math.hypot((i % size) - 100, Math.floor(i / size) - 100);
+    opacity[i] = d < 90 && d > 40 ? 255 : 0;
+  }
+  const marks = patterns[id].draw(fieldFrom(opacity, size, size), { seed: 'ring', gap: 5, chaos: 0.5 });
+  const points = marks.flatMap((m) => (m.kind === 'line' ? m.pts : [[m.x, m.y]]));
+  expect(points.length).toBeGreaterThan(100);
+  const outside = points.filter(([x, y]) => { const d = Math.hypot(x - 100, y - 100); return d > 93 || d < 37; });
+  // Beads scatter a few strays on purpose
+  expect(outside.length / points.length).toBeLessThan(id === 'beads' ? 0.05 : 0.001);
 });
 
 describe('parseRecipe', () => {
   it('rejects files that are not recipes', () => {
-    const good = make('bursts');
+    const good = make('hero');
     for (const bad of ['nope', 'null', '{}', JSON.stringify({ ...good, look: 'toString' }), JSON.stringify({ ...good, palette: { bg: ['red', 'blue'], inks: [] } })]) {
       expect(parseRecipe(bad)).toBeNull();
     }
   });
 
   it('pulls out-of-range settings back inside the limits', () => {
-    const fixed = parseRecipe(JSON.stringify({ ...make('bursts'), width: 900, height: 900, density: 50, symmetry: -2 }))!;
+    const fixed = parseRecipe(JSON.stringify({ ...make('hero'), width: 900, height: 900, density: 50, symmetry: -2 }))!;
     expect(fixed.width * fixed.height).toBeLessThanOrEqual(24 * 36 + 1);
     expect(fixed.density).toBe(1);
     expect(fixed.symmetry).toBe(3);
@@ -75,6 +92,13 @@ describe('photo mood', () => {
   it('lets a vivid strip of sunset outweigh a grey-blue sky', () => {
     const traits = photo((_, y) => (y > 34 ? [250, 110, 20] : y > 30 ? [15, 12, 12] : [105, 115, 128]));
     expect(['molten', 'euphoric']).toContain(moodForPhoto(traits));
+  });
+
+  it('takes colors from the photo, the mood, or both', () => {
+    const red = photo((x) => (x > 24 ? [220, 30, 30] : [120, 10, 20]));
+    const [mood, own, both] = (['palette', 'photo', 'both'] as const).map((s) => paletteFor('lush', s, red, 'seed').inks.join());
+    expect(new Set([mood, own, both]).size).toBe(3);
+    expect(paletteFor('lush', 'photo', null, 'seed').inks.join()).toBe(mood);
   });
 
   it('looks for detail outside near-black areas', () => {

@@ -9,6 +9,8 @@ export interface PhotoTraits {
   green: number;
   chroma: number;
   colors: { hex: string; weight: number }[];
+  /** One vivid sample of each hue, strongest first */
+  hues: { hex: string; weight: number }[];
   /** Most detailed places in the photo, as 0-1 coordinates */
   spots: [number, number][];
 }
@@ -29,8 +31,25 @@ export function readPhoto(data: Uint8ClampedArray, w: number, h: number): PhotoT
     green: vivid((l) => -l[1]),
     chroma: vivid(chroma),
     colors: mainColors(labs),
+    hues: mainHues(labs),
     spots: detailSpots(labs, w, h),
   };
+}
+
+/** Averages turn grey, so sample each part of the color wheel on its own and favor its vivid pixels. */
+function mainHues(labs: Lab[], slices = 14): PhotoTraits['hues'] {
+  const sums = Array.from({ length: slices }, () => [0, 0, 0, 0, 0]);
+  for (const l of labs) {
+    const c = chroma(l);
+    if (c < 0.03) continue;
+    const s = sums[Math.floor(((Math.atan2(l[2], l[1]) / (Math.PI * 2) + 1) % 1) * slices)], k = c * c;
+    s[0] += l[0] * k; s[1] += l[1] * k; s[2] += l[2] * k; s[3] += k; s[4]++;
+  }
+  return sums
+    .filter((s) => s[4] / labs.length > 0.004)
+    .map((s) => ({ lab: [s[0] / s[3], s[1] / s[3], s[2] / s[3]] as Lab, weight: s[4] / labs.length }))
+    .sort((a, b) => Math.sqrt(b.weight) * chroma(b.lab) - Math.sqrt(a.weight) * chroma(a.lab))
+    .map(({ lab, weight }) => ({ hex: labToHex(lab), weight }));
 }
 
 function mainColors(labs: Lab[], k = 8): PhotoTraits['colors'] {
