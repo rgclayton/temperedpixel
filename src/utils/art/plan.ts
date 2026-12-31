@@ -87,7 +87,7 @@ export function plan(recipe: Recipe): Plan {
 const tinyGrowth = (v: number) => (v < 0.5 ? lerp(0.55, 1, v * 2) : lerp(1, 3.2, v * 2 - 1));
 
 /** Bold shapes that still read when they're very small */
-const smallShapes: ShapeId[] = ['skull', 'eye', 'moth', 'heart', 'mushroom', 'bolt', 'star', 'moon', 'hand', 'circle', 'triangle'];
+export const smallShapes: ShapeId[] = ['skull', 'eye', 'moth', 'heart', 'mushroom', 'bolt', 'star', 'moon', 'hand', 'circle', 'triangle'];
 function tinyFor(own: Piece['tiny'], picked: ShapeId[], shape: ShapeId, r: Rng): ShapeId[] {
   const deck = shuffle(r, picked.length ? picked : smallShapes), rest = deck.filter((id) => id !== shape);
   if (own && own !== 'mix') return [own];

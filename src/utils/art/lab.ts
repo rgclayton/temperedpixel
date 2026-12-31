@@ -10,10 +10,11 @@ import { backgroundOf, plan, toPieces, type Plan } from './plan';
 import { withDpi } from './png';
 import { DPI, firstRecipe, fitSize, keepGround, layouts, looks, paletteFor, MAX_PIECES, ownIn, parseRecipe, recipeText, reroll, restyle, type Locks, type Recipe, type Wishes } from './recipe';
 import { addOwn, MAX_OWN, shapeIds, silhouettes, type ShapeId } from './silhouettes';
+import { variations, type Variation } from './vary';
 
 interface Photo { name: string; bitmap: ImageBitmap; traits: PhotoTraits }
 type Pair = [Photo | null, Photo | null];
-interface State { recipe: Recipe; photos: Pair; mood: Wishes['mood'] }
+interface State { id: number; recipe: Recipe; photos: Pair; mood: Wishes['mood'] }
 interface Kept extends State { thumb: string }
 
 const BUILD_MS = 2600;
@@ -23,6 +24,7 @@ const SIGN_KEY = 'art-lab-signature';
 const SHAPES_KEY = 'art-lab-shapes';
 const GUIDE_KEY = 'art-lab-guide-seen';
 const PREVIEW_EDGE = 1600;
+const TILE_EDGE = 640;
 /** Marks drawn between clock checks */
 const BATCH = 12;
 
@@ -65,6 +67,7 @@ export function startLab(root: HTMLElement) {
   let undoing = false;
   let kept: Kept[] = [];
   let current: Kept | null = null;
+  let pieceCount = 0;
   let run = 0;
   let pending = 0;
   let building = false;
@@ -167,7 +170,7 @@ export function startLab(root: HTMLElement) {
     const sctx = small.getContext('2d')!;
     sctx.imageSmoothingQuality = 'high';
     sctx.drawImage(canvas, 0, 0, small.width, small.height);
-    const entry: Kept = { recipe: structuredClone(recipe), photos: [...photos], mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
+    const entry: Kept = { id: asNew || !current ? ++pieceCount : current.id, recipe: structuredClone(recipe), photos: [...photos], mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
     log(entry, asNew);
     if (asNew || !current) kept = [entry, ...kept].slice(0, MAX_KEPT);
     else kept = kept.map((k) => (k === current ? entry : k));
@@ -183,7 +186,7 @@ export function startLab(root: HTMLElement) {
       changedAt = performance.now();
     }
     undoing = false;
-    last = { recipe: now.recipe, photos: now.photos, mood: now.mood };
+    last = { id: now.id, recipe: now.recipe, photos: now.photos, mood: now.mood };
     undoBtn.disabled = !past.length;
   }
   function restore(state: State) {
@@ -198,9 +201,8 @@ export function startLab(root: HTMLElement) {
   function undo() {
     const back = past.pop();
     if (!back) return;
-    const same = (k: Kept | null) => JSON.stringify(k?.recipe.seeds) === JSON.stringify(back.recipe.seeds);
     // Undoing a reroll goes back to that piece in the strip instead of replacing this one
-    if (!same(current)) current = kept.find(same) ?? null;
+    if (current?.id !== back.id) current = kept.find((k) => k.id === back.id) ?? null;
     const was = selected;
     restore(back);
     selected = was;
@@ -620,6 +622,74 @@ export function startLab(root: HTMLElement) {
   }
 
   $('[data-surprise]').addEventListener('click', () => surprise());
+
+  const vary = $<HTMLDialogElement>('[data-vary]'), varyGrid = $('[data-vary-grid]'), varySize = all('[data-vary-size]');
+  let varyRun = 0;
+  function useVariation(v: Variation, name: string) {
+    vary.close();
+    recipe = structuredClone(v.recipe);
+    if (selected !== null && selected >= plan(recipe).art.groups.length) selected = null;
+    syncControls();
+    canvas.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    say(`${name}. The piece you started from is under Recent pieces.`);
+    void show({ keep: true });
+  }
+  async function fillVary() {
+    const id = ++varyRun, from = photos, bold = varySize.some((b) => b.dataset.varySize === 'big' && b.getAttribute('aria-pressed') === 'true');
+    const nine = variations(recipe, locks(), wishes(), photos[0]?.traits ?? null, bold);
+    const kept = all('[data-lock][aria-pressed="true"]').map((b) => b.textContent!.trim().toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    $<HTMLButtonElement>('[data-vary-more]').disabled = !nine.length;
+    $('[data-vary-note]').textContent = nine.length ? `Pick one to keep working from it. ${kept ? `Keeping ${kept}.` : 'To hold something still, close this and use Keep.'}`
+      : 'Everything here is being kept. Close this and turn off a Keep button to see variations.';
+    const { w, h } = plan(recipe).art, px = TILE_EDGE / Math.max(w, h);
+    const tiles = nine.map((v, i) => {
+      const li = document.createElement('li'), btn = document.createElement('button'), tile = document.createElement('canvas'), text = document.createElement('span');
+      const name = v.changes.join(' · ');
+      btn.type = 'button';
+      btn.setAttribute('aria-busy', 'true');
+      btn.setAttribute('aria-label', `Variation ${i + 1}: ${v.changes.join(', ')}`);
+      tile.width = Math.round(w * px); tile.height = Math.round(h * px);
+      text.textContent = name;
+      btn.append(tile, text);
+      btn.addEventListener('click', () => useVariation(v, name));
+      li.append(btn);
+      return { btn, tile };
+    });
+    varyGrid.replaceChildren(...tiles.map((t) => t.btn.parentElement!));
+    const live = () => id === varyRun && root.isConnected, drawn = new Map(cached ? [[cached.key, cached.marks]] : []);
+    let rested = performance.now();
+    const rest = async () => {
+      if (performance.now() - rested > 30) { await frame(); rested = performance.now(); }
+      return live();
+    };
+    for (const [i, { btn, tile }] of tiles.entries()) {
+      if (!await rest()) return;
+      const piece = plan(nine[i].recipe), key = keyOf(piece), marks = drawn.get(key) ?? await makeMarks(piece.art, rest);
+      if (!marks) return;
+      drawn.set(key, marks);
+      const painter = createPainter(tile.getContext('2d')!, piece, marks, px, photosFor(nine[i].recipe, from));
+      for (let done = 0; done < painter.total; done += BATCH) {
+        painter.draw(done, Math.min(painter.total, done + BATCH));
+        if (!await rest()) return;
+      }
+      painter.finish();
+      btn.removeAttribute('aria-busy');
+    }
+  }
+  $('[data-vary-open]').addEventListener('click', () => { vary.showModal(); $('#vary-title').focus(); void fillVary(); });
+  $('[data-vary-more]').addEventListener('click', () => void fillVary());
+  for (const btn of varySize) btn.addEventListener('click', () => {
+    for (const b of varySize) b.setAttribute('aria-pressed', String(b === btn));
+    void fillVary();
+  });
+  $('[data-vary-close]').addEventListener('click', () => vary.close());
+  vary.addEventListener('click', (e) => {
+    // Gaps between the tiles report the dialog too, so check for the backdrop itself
+    const box = vary.getBoundingClientRect();
+    if (e.target === vary && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) vary.close();
+  });
+  vary.addEventListener('close', () => { varyRun++; varyGrid.replaceChildren(); });
+
   for (const btn of all('[data-lock]')) btn.addEventListener('click', () => {
     btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
     syncKeep();

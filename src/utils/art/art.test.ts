@@ -11,6 +11,7 @@ import { withDpi } from './png';
 import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, recipeText, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
 import { addOwn, shapeIds } from './silhouettes';
+import { variations } from './vary';
 
 const open = { layout: false, color: false, shapes: false, ground: false };
 const make = (layout: Layout) => {
@@ -206,6 +207,38 @@ it('leaves the art running past the border in older recipes', () => {
   const now = make('hero'), { outside, ...older } = now.finish;
   expect(parseRecipe(JSON.stringify({ ...now, finish: older }))!.finish.outside).toBe('art');
   expect(parseRecipe(JSON.stringify({ ...now, finish: { ...older, outside: 'white' } }))!.finish.outside).toBe('white');
+});
+
+describe('variations', () => {
+  const now = { ...make('group'), photoAmount: 0.4 }, moved = { ...now, pieces: toPieces(now) };
+  const nine = (recipe: typeof now, locks: Partial<Locks>, big: boolean, seed = 'vary') => variations(recipe, { ...open, ...locks }, anything, null, big, rng(seed)).map((v) => v.recipe);
+  const lead = (r: typeof now) => plan(r).art.groups[0].shape;
+  const ground = ({ colors }: ReturnType<typeof plan>) => [colors.bg, colors.ground];
+
+  it.each([false, true])('gives nine different pieces with the same main shape and finish (big: %s)', (big) => {
+    for (const from of [now, moved]) {
+      const all = nine(from, {}, big);
+      expect(new Set([from, ...all].map((r) => JSON.stringify(plan(r)))).size).toBe(10);
+      for (const r of all) {
+        expect(lead(r)).toBe(lead(now));
+        expect(r.finish).toEqual(now.finish);
+        expect(parseRecipe(JSON.stringify(r))).toEqual(r);
+      }
+    }
+  });
+
+  it.each([false, true])('respects Keep (big: %s)', (big) => {
+    const before = plan(moved), spots = (p: typeof before) => p.art.groups.map((g) => g.spots);
+    for (const r of nine(moved, { color: true }, big)) expect(r.palette).toEqual(moved.palette);
+    for (const r of nine(moved, { layout: true }, big)) { expect(spots(plan(r))).toEqual(spots(before)); expect(r.look).toBe(moved.look); }
+    for (const r of nine(moved, { shapes: true, layout: true }, big)) expect(plan(r).art.groups).toEqual(before.art.groups);
+    for (const r of nine(now, { ground: true, layout: true }, big)) { expect(ground(plan(r))).toEqual(ground(plan(now))); expect(r.backdrop).toBe(now.backdrop); }
+    expect(nine(now, { layout: true, color: true, shapes: true, ground: true }, big)).toEqual([]);
+  });
+
+  it('never rearranges shapes placed by hand', () => {
+    for (const r of nine(moved, {}, true)) expect(r.pieces!.map((p) => p.at)).toEqual(moved.pieces.map((p) => p.at));
+  });
 });
 
 describe('uploaded shapes', () => {

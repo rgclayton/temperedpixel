@@ -1,5 +1,6 @@
 ---
 import ArtGuide from '../../components/art/ArtGuide.astro';
+import ArtVariations from '../../components/art/ArtVariations.astro';
 import Base from '../../layouts/Base.astro';
 import { blends, borders, fades, fronts, outsides, styles, tones, uses } from '../../utils/art/layers';
 import { moods } from '../../utils/art/moods';
@@ -77,6 +78,7 @@ const shapeGroups = [
       <section class="panel" aria-label="Controls">
         <div class="group">
           <button type="button" class="btn primary" data-surprise>Surprise me</button>
+          <button type="button" class="btn quiet" data-vary-open>See nine variations</button>
           <div class="locks" role="group" aria-label="Keep while rerolling" aria-describedby="keep-note">
             <span class="label">Keep</span>
             {locks.map((l) => <button type="button" class="chip" data-lock={l.id} aria-pressed="false">{l.label}</button>)}
@@ -333,6 +335,7 @@ const shapeGroups = [
       </section>
     </div>
     <ArtGuide />
+    <ArtVariations />
   </div>
 </Base>
 

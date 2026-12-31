@@ -99,7 +99,7 @@ export interface Locks { layout: boolean; color: boolean; shapes: boolean; groun
 export interface Wishes { look: Look | 'any'; layout: Layout | 'any'; mood: MoodId | 'any' | 'photo'; style: Style | 'any'; shapes?: ShapeId[]; patterns?: PatternId[] }
 export const anything: Wishes = { look: 'any', layout: 'any', mood: 'any', style: 'any' };
 
-const seed = (r: Rng) => Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0');
+export const seed = (r: Rng) => Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0');
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function firstRecipe(r: Rng = Math.random): Recipe {
@@ -175,14 +175,14 @@ export function restyle(now: Recipe, style: Style, photo: PhotoTraits, anyLook: 
 }
 export { styles };
 
-const usualBackdrops: Record<Look, Backdrop[]> = {
+export const usualBackdrops: Record<Look, Backdrop[]> = {
   beads: ['flow', 'flow', 'flow', 'contour', 'coral', 'ripples', 'raised', 'halftone', 'stars', 'sunburst'],
   lines: ['contour', 'contour', 'flow', 'flow', 'sunburst', 'ripples', 'raised', 'waves', 'halftone', 'stars'],
   cut: ['none', 'none', 'contour', 'flow', 'sunburst', 'waves', 'halftone', 'stars', 'coral'],
 };
 
 /** These run in one direction, which breaks up a kaleidoscope. */
-const slanted: Backdrop[] = ['raised', 'waves'];
+export const slanted: Backdrop[] = ['raised', 'waves'];
 
 export function paletteFor(mood: MoodId, source: Source, photo: PhotoTraits | null, colorSeed: string): Palette {
   const own = moodPalette(mood, colorSeed);
