@@ -256,6 +256,7 @@ export function startLab(root: HTMLElement) {
       const [group, i] = swatch.dataset.swatch!.split('-');
       swatch.value = colors[group as 'bg' | 'inks'][Number(i)];
     }
+    $('[data-only="backdrop"]').hidden = recipe.backdrop === 'none';
     $('[data-only="kaleidoscope"]').hidden = recipe.layout !== 'kaleidoscope';
     const count = (n: number, word: string) => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : `any ${word}`);
     $('[data-pool-now]').textContent = `Now: ${count(pool.shapes.length, 'shape')}, ${count(pool.patterns.length, 'pattern')}.`;

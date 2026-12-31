@@ -86,7 +86,7 @@ const finish = [
           <details>
             <summary>What each one keeps</summary>
             <ul class="stack note keeps" role="list">
-              <li><strong>Composition:</strong> where shapes sit, their size and number, the look, the background lines and any shapes you changed by hand.</li>
+              <li><strong>Composition:</strong> where shapes sit, their size and number, the look, the background pattern and any shapes you changed by hand.</li>
               <li><strong>Color:</strong> the mood, colors, gradient and grain.</li>
               <li><strong>Shapes:</strong> which shapes are used and the patterns inside them.</li>
             </ul>
@@ -197,8 +197,12 @@ const finish = [
               <option value="any">Any layout</option>
               {Object.entries(layouts).map(([id, label]) => <option value={id}>{label}</option>)}
             </select></label>
-          <label class="field"><span class="label">Background lines</span>
+          <label class="field"><span class="label">Background pattern</span>
             <select data-backdrop>{Object.entries(backdrops).map(([id, label]) => <option value={id}>{label}</option>)}</select></label>
+          <div data-only="backdrop">
+            <label class="dial"><span>Background strength <small data-out="backdropStrength" aria-hidden="true"></small></span>
+              <input type="range" min="0" max="1" step="0.01" data-dial="backdropStrength" /></label>
+          </div>
           {dials.map((d) => (
             <label class="dial"><span>{d.label} <small data-out={d.id} aria-hidden="true"></small></span>
               <input type="range" min="0" max="1" step="0.01" data-dial={d.id} /></label>

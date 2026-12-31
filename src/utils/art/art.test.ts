@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { backgroundStyles, type BackgroundId } from './backdrops';
 import { fieldFrom } from './field';
 import { moodForPhoto } from './moods';
 import { addPiece, changePiece, movePiece } from './edit';
@@ -60,6 +61,16 @@ it.each(patternIds)('%s fills a ring without spilling out of it', (id) => {
   const outside = points.filter(([x, y]) => { const d = Math.hypot(x - 100, y - 100); return d > 93 || d < 37; });
   // Beads scatter a few strays on purpose
   expect(outside.length / points.length).toBeLessThan(id === 'beads' ? 0.05 : 0.001);
+});
+
+it.each(Object.keys(backgroundStyles) as BackgroundId[])('%s fills the page around a shape, not over it', (id) => {
+  const w = 300, h = 360, opacity = Uint8Array.from({ length: w * h }, (_, i) => (Math.hypot((i % w) - 150, Math.floor(i / w) - 180) < 80 ? 255 : 0));
+  const marks = backgroundStyles[id].draw(fieldFrom(opacity, w, h), { seed: 'page', gap: 5, chaos: 0.5 }, [{ x: 150, y: 180, size: 80 }]);
+  const points = marks.flatMap((m) => (m.kind === 'line' ? m.pts : m.kind === 'area' ? m.loops.flat() : [[m.x, m.y]]));
+  expect(points.filter(([x, y]) => Math.hypot(x - 150, y - 180) < 81)).toEqual([]);
+  for (const right of [false, true]) for (const low of [false, true]) {
+    expect(points.filter(([x, y]) => x > 150 === right && y > 180 === low).length).toBeGreaterThan(20);
+  }
 });
 
 describe('parseRecipe', () => {
@@ -151,9 +162,9 @@ describe('arranging by hand', () => {
 });
 
 it('opens older recipes with plain collage settings, and repairs broken ones', () => {
-  const { layers, lines, strokes, finish, pieces, anchor, photo2, ...old } = make('hero');
+  const { layers, lines, strokes, finish, pieces, anchor, photo2, backdropStrength, ...old } = make('hero');
   const opened = parseRecipe(JSON.stringify(old))!;
-  expect(opened).toMatchObject({ layers, lines, strokes: [], finish, pieces: null, anchor: [0.5, 0.5], photo2: null });
+  expect(opened).toMatchObject({ layers, lines, strokes: [], finish, pieces: null, anchor: [0.5, 0.5], photo2: null, backdropStrength: 0.5 });
   const bad = parseRecipe(JSON.stringify({ ...old, layers: [{ zoom: 1e9, blend: 'constructor' }], strokes: [{ on: 'nope', pts: [1, 2] }, { on: 'lines', pts: [0.5, 0.5, 9] }], pieces: [] }))!;
   expect(bad.layers[0]).toMatchObject({ zoom: 5, blend: 'normal' });
   expect(bad.strokes).toEqual([{ on: 'lines', back: false, size: 0.1, pts: [0.5, 0.5] }]);

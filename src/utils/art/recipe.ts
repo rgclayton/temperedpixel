@@ -1,3 +1,4 @@
+import { backgroundStyles, type BackgroundId } from './backdrops';
 import { parseMix, plainMix, randomStyle, styleFor, styles, type Mix, type Style } from './layers';
 import { blendPalettes, INK_COUNT, moodForPhoto, moodIds, moodPalette, moods, photoPalette, type MoodId, type Palette } from './moods';
 import { patternIds, type PatternId } from './patterns';
@@ -9,8 +10,10 @@ export const looks = { beads: 'Beads and flow', lines: 'Line art', cut: 'Color s
 export type Look = keyof typeof looks;
 export const layouts = { hero: 'One big shape', group: 'Group', kaleidoscope: 'Kaleidoscope' } as const;
 export type Layout = keyof typeof layouts;
-export const backdrops = { flow: 'Flow lines', contour: 'Contour rings', none: 'None' } as const;
-export type Backdrop = keyof typeof backdrops;
+export type Backdrop = BackgroundId | 'none';
+export const backdrops = {
+  ...Object.fromEntries(Object.entries(backgroundStyles).map(([id, { label }]) => [id, label])), none: 'None',
+} as Record<Backdrop, string>;
 /** Where a palette comes from */
 export const sources = { palette: 'The mood', photo: 'My photo', both: 'Both' } as const;
 export type Source = keyof typeof sources;
@@ -45,6 +48,8 @@ export interface Recipe extends Mix {
   look: Look;
   layout: Layout;
   backdrop: Backdrop;
+  /** 0.5 is the usual look */
+  backdropStrength: number;
   mood: MoodId;
   width: number;
   height: number;
@@ -82,7 +87,7 @@ const round = (v: number) => Math.round(v * 100) / 100;
 
 export function firstRecipe(r: Rng = Math.random): Recipe {
   const base: Recipe = {
-    version: 2, look: 'beads', layout: 'hero', backdrop: 'flow', mood: 'midnight', width: 8, height: 10,
+    version: 2, look: 'beads', layout: 'hero', backdrop: 'flow', backdropStrength: 0.5, mood: 'midnight', width: 8, height: 10,
     seeds: { layout: seed(r), color: seed(r), shapes: seed(r) },
     palette: moodPalette('midnight', 'first'), source: 'palette', ownBackground: false, shapes: [], patterns: [],
     density: 0.6, scale: 0.5, chaos: 0.4, symmetry: 8, gradient: 0.7, texture: 0.3, photoAmount: 0.6, stop: 1, photo: null, photo2: null,
@@ -110,7 +115,8 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.seeds.layout = seed(r);
     next.look = wishes.look === 'any' ? pick(r, ['beads', 'beads', 'lines', 'lines', 'cut']) : wishes.look;
     next.layout = wishes.layout === 'any' ? pick(r, ['hero', 'hero', 'group', 'kaleidoscope']) : wishes.layout;
-    next.backdrop = pick(r, usualBackdrops[next.look]);
+    next.backdrop = pick(r, usualBackdrops[next.look].filter((b) => next.layout !== 'kaleidoscope' || !slanted.includes(b)));
+    next.backdropStrength = 0.5;
     next.density = between(moods[next.mood].density);
     next.chaos = between(moods[next.mood].chaos);
     next.scale = between([0.25, 0.8]);
@@ -136,8 +142,13 @@ export function restyle(now: Recipe, style: Style, photo: PhotoTraits, anyLook: 
 export { styles };
 
 const usualBackdrops: Record<Look, Backdrop[]> = {
-  beads: ['flow', 'flow', 'flow', 'contour'], lines: ['contour', 'contour', 'flow'], cut: ['none', 'none', 'contour', 'flow'],
+  beads: ['flow', 'flow', 'flow', 'contour', 'coral', 'ripples', 'raised', 'halftone', 'stars', 'sunburst'],
+  lines: ['contour', 'contour', 'flow', 'flow', 'sunburst', 'ripples', 'raised', 'waves', 'halftone', 'stars'],
+  cut: ['none', 'none', 'contour', 'flow', 'sunburst', 'waves', 'halftone', 'stars', 'coral'],
 };
+
+/** These run in one direction, which breaks up a kaleidoscope. */
+const slanted: Backdrop[] = ['raised', 'waves'];
 
 export function paletteFor(mood: MoodId, source: Source, photo: PhotoTraits | null, colorSeed: string): Palette {
   const own = moodPalette(mood, colorSeed);
@@ -173,7 +184,7 @@ export function parseRecipe(text: string): Recipe | null {
     ...(shapeIds.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   return {
-    version: 2, look: raw.look, layout: raw.layout, backdrop: raw.backdrop, mood: raw.mood, ...size,
+    version: 2, look: raw.look, layout: raw.layout, backdrop: raw.backdrop, backdropStrength: num(raw.backdropStrength, 0, 1, 0.5), mood: raw.mood, ...size,
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
     ownBackground: raw.ownBackground === true, shapes: chosen(shapeIds, raw.shapes), patterns: chosen(patternIds, raw.patterns),

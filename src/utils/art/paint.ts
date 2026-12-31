@@ -1,8 +1,9 @@
+import { backgroundStyles, type BackMark } from './backdrops';
 import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './color';
 import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
 import { fieldFrom, noise, type Field } from './field';
 import type { PhotoLook, Stroke } from './layers';
-import { contourOutside, flow, patterns, type Bead, type Line, type Mark } from './patterns';
+import { patterns, type Bead, type Mark } from './patterns';
 import { readable, type Art, type Plan } from './plan';
 import { lerp, pick, rng } from './rng';
 import { fillSilhouette, halfExtent } from './silhouettes';
@@ -30,7 +31,7 @@ export interface PhotoSource { bitmap: ImageBitmap; spot: [number, number]; amou
 /* ---------- Geometry: slow, so it's kept until the layout changes ---------- */
 
 interface Drawn { field: Field; marks: Mark[] }
-export interface Marks { behind: Line[]; page: Field | null; groups: Drawn[] }
+export interface Marks { behind: BackMark[]; page: Field | null; groups: Drawn[] }
 
 function maskField(w: number, h: number, draw: (ctx: Ctx) => void): Field {
   const canvas = document.createElement('canvas');
@@ -68,7 +69,10 @@ export async function makeMarks(art: Art, rest: () => Promise<boolean>): Promise
       ctx.restore();
     }
   });
-  const behind = kind === 'flow' ? flow(page, { ...options, wrap: 58, edge: 4, least: 36, outside: true }) : contourOutside(page, options);
+  // The main shape is the biggest one standing alone
+  const from = art.groups.flatMap(({ size, spots }) => spots.map(({ x, y }) => ({ x, y, size, alone: spots.length === 1 })))
+    .sort((a, b) => Number(b.alone) - Number(a.alone) || b.size - a.size);
+  const behind = backgroundStyles[kind].draw(page, options, from);
   return (await rest()) ? { behind, page, groups } : null;
 }
 
@@ -117,7 +121,7 @@ const brightness = (c: Rgb) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 /* ---------- Painting ---------- */
 
 /** Paints a plan at any size: `px` is pixels per unit, so preview and print differ only in sharpness. */
-export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
+export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, backdropStrength }: Plan, marks: Marks, px: number, { guide: photo, shown }: Photos): Painter {
   const { w, h, groups } = art, r = rng(`${colors.seed}:paint`), { lines } = set;
   const all = [...colors.bg, ...colors.inks], light = (c: string) => hexToLab(c)[0];
   const dark = mix(all.reduce((a, b) => (light(a) < light(b) ? a : b)), '#120c1c', 0.55);
@@ -203,18 +207,42 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked }
   const steps: { count: number; group: number; draw: (i: number) => void }[] = [];
   const add = (count: number, group: number, draw: (i: number) => void) => { if (count) steps.push({ count, group, draw }); };
 
-  add(marks.behind.length, -1, (i) => {
-    const { pts, width } = marks.behind[i], [mx, my] = pts[pts.length >> 1];
-    const away = -marks.page!.at(mx, my);
-    const near = art.backdrop.kind === 'flow' ? Math.exp(-away / 60) : Math.exp(-away / 220);
-    let c = pageRamp(sweep(mx, my));
-    if (read) c = blend(c, toRgb(readable(hexOf(vivid(read(mx, my))), ground)), tint * 0.6 * hueIn(read(mx, my)));
-    c = clear(c, mx, my);
-    const faint = look === 'cut' ? 0.38 : 1;
-    ctx.strokeStyle = css(c, 1, faint * (visible.length ? 0.62 + 0.38 * near : pale ? 0.3 + 0.6 * near : 0.5 + 0.38 * near));
-    ctx.lineWidth = art.backdrop.kind === 'flow' ? width * (0.3 + 0.62 * near) : width;
-    trace(ctx, pts);
-    ctx.stroke();
+  const style = art.backdrop.kind === 'none' ? null : backgroundStyles[art.backdrop.kind];
+  const fade = Math.min(1, backdropStrength * 2), boost = Math.max(0, backdropStrength * 2 - 1);
+  if (style && fade) add(marks.behind.length, -1, (i) => {
+    const mark = marks.behind[i];
+    const near = (x: number, y: number) => mark.near ?? Math.exp(marks.page!.at(x, y) / style.reach);
+    const color = (x: number, y: number) => {
+      let c = pageRamp(sweep(x, y));
+      if (read) c = blend(c, toRgb(readable(hexOf(vivid(read(x, y))), ground)), tint * 0.6 * hueIn(read(x, y)));
+      const k = near(x, y), usual = (look === 'cut' ? 0.38 : 1) * (style.soft ?? 1) * (visible.length ? 0.62 + 0.38 * k : pale ? 0.3 + 0.6 * k : 0.5 + 0.38 * k);
+      return css(clear(c, x, y), 1, lerp(usual * fade, 1, boost * 0.85));
+    };
+    if (mark.kind === 'line') {
+      const { pts, width } = mark, [mx, my] = pts[pts.length >> 1];
+      ctx.strokeStyle = color(mx, my);
+      ctx.lineWidth = (style.thins ? width * (0.3 + 0.62 * near(mx, my)) : width) * (1 + boost * 0.7);
+      // Round ends would show as dots where see-through runs meet
+      if (style.joined) ctx.lineCap = 'butt';
+      trace(ctx, pts);
+      ctx.stroke();
+      ctx.lineCap = 'round';
+      return;
+    }
+    ctx.beginPath();
+    if (mark.kind === 'dot') {
+      ctx.fillStyle = color(mark.x, mark.y);
+      ctx.arc(mark.x, mark.y, mark.r, 0, TAU);
+      ctx.fill();
+      return;
+    }
+    for (const loop of mark.loops) { loop.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); }
+    // Blend color along the longest way across
+    const farthest = ([x, y]: [number, number]) => mark.loops[0].reduce((a, b) => (Math.hypot(b[0] - x, b[1] - y) > Math.hypot(a[0] - x, a[1] - y) ? b : a));
+    const a = farthest(mark.loops[0][0]), b = farthest(a), along = ctx.createLinearGradient(...a, ...b);
+    for (let k = 0; k <= 6; k++) along.addColorStop(k / 6, color(lerp(a[0], b[0], k / 6), lerp(a[1], b[1], k / 6)));
+    ctx.fillStyle = along;
+    ctx.fill('evenodd');
   });
 
   groups.forEach((group, g) => {

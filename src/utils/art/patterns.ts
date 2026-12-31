@@ -169,7 +169,7 @@ export function contourOutside(f: Field, { seed, gap, chaos }: PatternOptions): 
 }
 
 /** One wandering loop: the outline of a random tree that reaches every part of the shape. */
-function coral(f: Field, { seed, gap, chaos }: PatternOptions): Mark[] {
+export function coral(f: Field, { seed, gap, chaos }: PatternOptions): Mark[] {
   const r = rng(seed), cell = gap * 2.9, cols = Math.ceil(f.w / cell) + 6, rows = Math.ceil(f.h / cell) + 6;
   const sway = noise(rng(`${seed}:sway`)), pull = cell * lerp(1.1, 2.1, chaos), wave = 0.3 / cell;
   // Bending the whole grid turns a square maze into something grown
@@ -323,12 +323,12 @@ function raised(f: Field, { seed, gap, chaos }: PatternOptions): Mark[] {
   return [...outline(f, gap), ...lines(out, gap * 0.32)];
 }
 
-/** Keep only the parts of a line inside the shape. */
-function clip(f: Field, pts: Point[], edge = 1): Point[][] {
+/** Keep only the parts of a line inside the shape, or outside it when `side` is -1. */
+export function clip(f: Field, pts: Point[], edge = 1, side = 1): Point[][] {
   const out: Point[][] = [];
   let run: Point[] = [];
   for (const p of pts) {
-    if (p[0] > 0 && p[1] > 0 && p[0] < f.w && p[1] < f.h && f.at(p[0], p[1]) > edge) run.push(p);
+    if (p[0] > 0 && p[1] > 0 && p[0] < f.w && p[1] < f.h && f.at(p[0], p[1]) * side > edge) run.push(p);
     else { if (run.length > 1) out.push(run); run = []; }
   }
   if (run.length > 1) out.push(run);
