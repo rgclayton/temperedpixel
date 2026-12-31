@@ -49,6 +49,7 @@ const shapeGroups = [
             <div class="overlay" data-overlay tabindex="0" role="application" aria-label="Arrange the artwork. Arrow keys move, plus and minus resize, square brackets turn, Delete removes.">
               <div class="box" data-box hidden><span class="grip turn" data-grip="turn"></span><span class="grip size" data-grip="size"></span></div>
               <div class="ring" data-ring hidden></div>
+              <div class="target" data-target hidden></div>
             </div>
           </div>
         </div>
@@ -56,6 +57,7 @@ const shapeGroups = [
           <button type="button" class="chip" data-tool="shapes" aria-pressed="false">Move shapes</button>
           <button type="button" class="chip" data-tool="photo" aria-pressed="false">Move photo</button>
           <button type="button" class="chip" data-tool="brush" aria-pressed="false">Fade brush</button>
+          <button type="button" class="chip" data-tool="focus" aria-pressed="false">Focal point</button>
           <button type="button" class="chip" data-piece-jump hidden>Edit this shape</button>
           <button type="button" class="btn quiet undo" data-undo disabled>Undo</button>
         </div>
@@ -66,6 +68,13 @@ const shapeGroups = [
             <select data-brush-mode><option value="fade">Fade away</option><option value="back">Bring back</option></select></label>
           <label class="dial"><span>Brush size</span><input type="range" min="0.03" max="0.6" step="0.01" value="0.2" data-brush-size /></label>
           <button type="button" class="link" data-only="strokes" hidden>Clear all fades</button>
+        </div>
+        <div class="brush" data-only="focus" hidden>
+          <label class="dial"><span>Focus strength <small data-out="focus.amount" aria-hidden="true"></small></span>
+            <input type="range" min="0" max="1" step="0.01" data-set="focus.amount" /></label>
+          <label class="dial"><span>Focus size <small data-out="focus.size" aria-hidden="true"></small></span>
+            <input type="range" min="0" max="1" step="0.01" data-set="focus.size" /></label>
+          <button type="button" class="link" data-only="focused" hidden>Remove focal point</button>
         </div>
         <div class="under">
           <button type="button" class="btn" data-build>Replay build</button>
@@ -379,10 +388,14 @@ const shapeGroups = [
   .overlay { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
   .overlay:not([data-tool='view']) { touch-action: none; }
   .overlay[data-tool='shapes'], .overlay[data-tool='photo'] { cursor: grab; }
-  .overlay[data-tool='brush'] { cursor: crosshair; }
+  .overlay[data-tool='brush'], .overlay[data-tool='focus'] { cursor: crosshair; }
   .overlay:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
   .box, .ring { position: absolute; border: 2px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.6); box-sizing: border-box; }
   .ring { aspect-ratio: 1; border-width: 1px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .target {
+    position: absolute; width: 34px; height: 34px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+    border: 2px solid #fff; outline: 1px solid rgba(0, 0, 0, 0.6); background: radial-gradient(circle, #fff 0 3px, #111 3px 5px, transparent 5px);
+  }
   .grip { position: absolute; width: 28px; height: 28px; background: radial-gradient(circle, #fff 0 7px, #111 7px 9px, transparent 9px); }
   .turn { top: 0; left: 50%; transform: translate(-50%, -50%); cursor: crosshair; }
   .size { right: 0; bottom: 0; transform: translate(50%, 50%); cursor: nwse-resize; }

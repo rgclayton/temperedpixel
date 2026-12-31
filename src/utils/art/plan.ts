@@ -77,7 +77,7 @@ export function plan(recipe: Recipe): Plan {
     art: { w, h, groups, backdrop: { kind: recipe.backdrop, options: { seed: `${seeds.layout}:backdrop`, chaos, gap: base * 1.12 } } },
     colors: { bg, inks: recipe.palette.inks, ground: { kind: recipe.ground.kind, angle: recipe.ground.angle, seed: recipe.ground.seed ?? seeds.color, glow }, seed: seeds.color, gradient: recipe.gradient, texture: recipe.texture, own: places.map((p) => p.color),
       ids: places.map((p) => p.id), beads: Array.from({ length: Math.max(0, ...places.map((p) => p.id)) + 1 }, (_, i) => recipe.look === 'beads' || pool[i % pool.length] === 'beads') },
-    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish, feel: recipe.feel },
+    mix: { layers: recipe.layers, lines: recipe.lines, strokes: recipe.strokes, finish: recipe.finish, feel: recipe.feel, focus: recipe.focus },
     backdropStrength: recipe.backdropStrength,
     stacked: recipe.pieces !== null,
   };
@@ -109,6 +109,11 @@ export function toPieces(recipe: Recipe): Piece[] {
     const [x, y] = rings ? [w / 2, h / 2] : [spots[0].x, spots[0].y];
     return { id, at: [x / w, y / h], size: size / k, spots: spots.map((s) => [(s.x - x) / k, (s.y - y) / k, s.rot]) };
   });
+}
+
+/** Middle of a shape, as a share of the page. The first shape leads the piece. */
+export function middleOf(recipe: Recipe, i = 0): [number, number] {
+  return toPieces(recipe)[i].at.map((v) => clamp(v, 0, 1)) as [number, number];
 }
 
 type Place = { size: number; spots: Spot[] };

@@ -46,7 +46,9 @@ export interface Finish {
 }
 /** How hand-made it looks, 0 to 1. At 0 lines are perfectly clean. */
 export interface Feel { hand: number; /** How far the ink colors slip apart, like a screen print */ misprint: number }
-export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish; feel: Feel }
+/** Where the eye should land. Things get quieter away from it. */
+export interface Focus { /** Share of the page */ at: [number, number]; /** 0 is off */ amount: number; size: number }
+export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish; feel: Feel; focus: Focus }
 
 export const MAX_STROKES = 200, MAX_POINTS = 600;
 const plainPhoto: PhotoLook = { use: 'page', x: 0, y: 0, zoom: 1, strength: 1, blend: 'normal', tone: 'original', fade: 'none', fadeAmount: 0.5 };
@@ -55,7 +57,7 @@ const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', fron
 export const plainMix = (): Mix => ({
   layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
   lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
-  feel: { hand: 0, misprint: 0 },
+  feel: { hand: 0, misprint: 0 }, focus: { at: [0.5, 0.5], amount: 0, size: 0.4 },
 });
 
 export interface StyleChange { photo: PhotoLook; lines: LineLook; look?: 'beads' | 'lines' | 'cut'; backdrop?: 'flow' | 'contour'; anchor: [number, number] }
@@ -104,7 +106,7 @@ export function parseMix(raw: any): Mix {
       blend: one(blends, v.blend, d.blend), tone: one(tones, v.tone, d.tone), fade: one(fades, v.fade, d.fade), fadeAmount: num(v.fadeAmount, 0, 1, d.fadeAmount),
     };
   }) as Mix['layers'];
-  const l = raw?.lines ?? {}, f = raw?.finish ?? {}, feel = raw?.feel ?? {}, text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 80) : '');
+  const l = raw?.lines ?? {}, f = raw?.finish ?? {}, feel = raw?.feel ?? {}, focus = raw?.focus ?? {}, text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 80) : '');
   return {
     layers,
     lines: { strength: num(l.strength, 0, 1, 1), blend: one(blends, l.blend, 'normal'), front: one(fronts, l.front, 'none'), frontAmount: num(l.frontAmount, 0, 1, 0.4) },
@@ -117,5 +119,6 @@ export function parseMix(raw: any): Mix {
       sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),
     },
     feel: { hand: num(feel.hand, 0, 1, 0), misprint: num(feel.misprint, 0, 1, 0) },
+    focus: { at: [num(focus.at?.[0], 0, 1, 0.5), num(focus.at?.[1], 0, 1, 0.5)], amount: num(focus.amount, 0, 1, 0), size: num(focus.size, 0, 1, 0.4) },
   };
 }

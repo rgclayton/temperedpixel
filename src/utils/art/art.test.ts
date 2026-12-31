@@ -7,7 +7,7 @@ import { addPiece, changePiece, movePiece } from './edit';
 import { backingOf, maskOf, trace } from './own';
 import { patternIds, patterns, tinyFrom } from './patterns';
 import { readPhoto } from './photo';
-import { plan, toPieces } from './plan';
+import { middleOf, plan, toPieces } from './plan';
 import { withDpi } from './png';
 import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, recipeText, reroll, type Layout, type Locks } from './recipe';
 import { rng } from './rng';
@@ -224,6 +224,22 @@ describe('hand-drawn lines', () => {
     const recipe = make('hero'), { feel: _, ...old } = recipe;
     expect(parseRecipe(JSON.stringify(old))!.feel).toEqual({ hand: 0, misprint: 0 });
     expect(parseRecipe(recipeText({ ...recipe, feel: { hand: 0.4, misprint: 7 } }))!.feel).toEqual({ hand: 0.4, misprint: 1 });
+  });
+});
+
+describe('focal point', () => {
+  it('is off in older recipes and survives saving', () => {
+    const recipe = make('hero'), { focus: _, ...old } = recipe;
+    expect(parseRecipe(JSON.stringify(old))!.focus.amount).toBe(0);
+    expect(parseRecipe(recipeText({ ...recipe, focus: { at: [0.2, 9], amount: 0.5, size: 0.3 } }))!.focus).toEqual({ at: [0.2, 1], amount: 0.5, size: 0.3 });
+  });
+
+  it('moves to the lead shape when a variation rearranges the piece', () => {
+    const now = { ...make('hero'), focus: { at: [0.1, 0.1] as [number, number], amount: 0.5, size: 0.3 } };
+    for (const { recipe } of variations(now, open, anything, null, true, rng('v'))) {
+      const moved = recipe.seeds.layout !== now.seeds.layout || recipe.look !== now.look;
+      expect(recipe.focus.at).toEqual(moved ? middleOf(recipe) : now.focus.at);
+    }
   });
 });
 

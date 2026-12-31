@@ -1,12 +1,12 @@
 import { photoRect, type Shown } from './compose';
-import { addPiece, changePiece, startEditor, type Tool } from './edit';
+import { addPiece, changePiece, FOCUS, startEditor, type Tool } from './edit';
 import { plainMix, type Stroke, type Style } from './layers';
 import { moods, moodForPhoto, type MoodId } from './moods';
 import { createPainter, makeMarks, type Marks, type Painter, type Photos } from './paint';
 import { patternIds, patterns } from './patterns';
 import { describePhoto, readPhoto, type PhotoTraits } from './photo';
 import { isSvg, readShape } from './own';
-import { backgroundOf, plan, toPieces, type Plan } from './plan';
+import { backgroundOf, middleOf, plan, toPieces, type Plan } from './plan';
 import { withDpi } from './png';
 import { DPI, firstRecipe, fitSize, keepGround, layouts, looks, paletteFor, MAX_PIECES, ownIn, parseRecipe, recipeText, reroll, restyle, type Locks, type Recipe, type Wishes } from './recipe';
 import { addOwn, MAX_OWN, shapeIds, silhouettes, type ShapeId } from './silhouettes';
@@ -342,7 +342,7 @@ export function startLab(root: HTMLElement) {
   /* Settings inside the recipe, bound by path. "layer" is whichever photo is being adjusted. */
   const holder = (path: string): [any, string] => {
     const [part, key] = path.split('.');
-    return [part === 'layer' ? recipe.layers[layer] : recipe[part as 'lines' | 'finish' | 'ground' | 'feel'], key];
+    return [part === 'layer' ? recipe.layers[layer] : recipe[part as 'lines' | 'finish' | 'ground' | 'feel' | 'focus'], key];
   };
   function syncLayers() {
     for (const input of all<HTMLInputElement | HTMLSelectElement>('[data-set]')) {
@@ -356,7 +356,7 @@ export function startLab(root: HTMLElement) {
       photo: !!photos[0], 'no-photo': !photos[0], 'one-photo': !photos[1], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
       front: recipe.lines.front !== 'none', page: uses('page'), behind: uses('page'),
       'two-colors': recipe.ground.kind !== 'solid', angle: recipe.ground.kind === 'linear' && !uses('page'), 'own-ground': recipe.ownBackground,
-      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
+      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', focus: tool === 'focus', focused: recipe.focus.amount > 0, signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
       resign: !recipe.finish.sign.length && !!savedSign(), moved: recipe.pieces !== null,
     };
     for (const el of all('[data-only]')) if (el.dataset.only! in when) el.hidden = !when[el.dataset.only!];
@@ -615,7 +615,10 @@ export function startLab(root: HTMLElement) {
 
   function surprise(set: Partial<Recipe> = {}) {
     recipe = { ...reroll(recipe, locks(), wishes(), photos[0]?.traits ?? null), ...set };
-    if (!locks().layout) selected = null;
+    if (!locks().layout) {
+      selected = null;
+      recipe.focus = { ...recipe.focus, at: middleOf(recipe) };
+    }
     syncControls();
     say(`New piece: ${describe(recipe)}.`);
     void show({ animate: true, keep: true });
@@ -965,6 +968,7 @@ export function startLab(root: HTMLElement) {
     live: () => live,
     shown: (r) => shownFor(r, photos),
     flip: () => { if (live && live.canvas !== canvas) canvas.getContext('2d')!.drawImage(live.canvas, 0, 0); },
+    draft: (r) => { recipe = r; void preview(); },
     commit: accept,
     tool: () => tool,
     layer: () => layer,
@@ -985,6 +989,7 @@ export function startLab(root: HTMLElement) {
   const hints: Record<Tool, string> = {
     view: '', shapes: 'Click a shape to select it, then drag to move. The corner resizes and the top dot turns.',
     photo: 'Drag to move the photo. Zoom is under Photo.', brush: 'Paint over the picture to fade it away.',
+    focus: 'Click or drag to set where the eye should land. The rest gets quieter.',
   };
   for (const btn of all('[data-tool]')) btn.addEventListener('click', () => {
     tool = tool === btn.dataset.tool ? 'view' : (btn.dataset.tool as Tool);
@@ -993,8 +998,15 @@ export function startLab(root: HTMLElement) {
       if (!brushEls.brushOn.querySelector<HTMLOptionElement>(`[value="${id}"]`)!.disabled) brushEls.brushOn.value = id;
     }
     if (tool === 'photo') openTab('photo');
-    syncControls();
+    if (tool === 'focus' && !recipe.focus.amount) accept({ ...recipe, focus: { ...recipe.focus, at: middleOf(recipe, selected ?? 0), amount: FOCUS } });
+    else syncControls();
     say(hints[tool]);
+  });
+  $('[data-only="focused"]').addEventListener('click', () => {
+    tool = 'shapes';
+    say('Focal point removed.');
+    accept({ ...recipe, focus: { ...recipe.focus, amount: 0 } });
+    $('[data-tool="focus"]').focus();
   });
   $('[data-only="strokes"]').addEventListener('click', () => { say('Brush fades cleared.'); accept({ ...recipe, strokes: [] }); $('[data-tool="brush"]').focus(); });
 

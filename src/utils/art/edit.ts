@@ -6,7 +6,7 @@ import type { Piece, Recipe } from './recipe';
 import { clamp } from './rng';
 import { halfExtent, type ShapeId } from './silhouettes';
 
-export type Tool = 'view' | 'shapes' | 'photo' | 'brush';
+export type Tool = 'view' | 'shapes' | 'photo' | 'brush' | 'focus';
 export interface Host {
   recipe: () => Recipe;
   /** The finished picture on screen, or null while one is being drawn */
@@ -14,6 +14,8 @@ export interface Host {
   shown: (r: Recipe) => Shown[];
   /** Copy the painter's canvas to the screen */
   flip: () => void;
+  /** Show a changed recipe while it's being dragged */
+  draft: (r: Recipe) => void;
   /** Take a changed recipe and redraw */
   commit: (r: Recipe) => void;
   tool: () => Tool;
@@ -28,6 +30,8 @@ export interface Host {
 }
 
 const MIN = 0.03, MAX = 1.4;
+/** Strength a new focal point starts with */
+export const FOCUS = 0.7;
 
 /** Move, resize and turn one shape. Distances are shares of the page; `turn` is in radians. */
 export function movePiece(recipe: Recipe, i: number, { dx = 0, dy = 0, scale = 1, turn = 0 }): Recipe {
@@ -66,12 +70,15 @@ function frameOf({ art }: Plan, recipe: Recipe, i: number) {
 }
 
 export function startEditor(overlay: HTMLElement, host: Host) {
-  const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!;
+  const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!, target = overlay.querySelector<HTMLElement>('[data-target]')!;
   let ticket = 0;
   const soon = (draw: () => void) => { cancelAnimationFrame(ticket); ticket = requestAnimationFrame(() => { draw(); host.flip(); }); };
 
   function place(move: Partial<Move> = {}) {
-    const now = host.live(), i = host.selected();
+    const now = host.live(), i = host.selected(), { at, amount } = host.recipe().focus;
+    target.hidden = host.tool() !== 'focus' || !amount;
+    target.style.left = `${at[0] * 100}%`;
+    target.style.top = `${at[1] * 100}%`;
     box.hidden = !now || i === null || host.tool() !== 'shapes' || !now.plan.art.groups[i];
     if (box.hidden) return;
     const { art } = now!.plan, f = frameOf(now!.plan, host.recipe(), i!), s = move.scale ?? 1;
@@ -178,13 +185,20 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     }, () => host.commit(next));
   }
 
+  function aim(e: PointerEvent) {
+    const start = host.recipe();
+    const to = (x: number, y: number): Recipe => ({ ...start, focus: { ...start.focus, amount: start.focus.amount || FOCUS, at: [clamp(x, 0, 1), clamp(y, 0, 1)] } });
+    host.draft(to(...spot(e)));
+    track(e, (x, y) => host.draft(to(x, y)), () => {});
+  }
+
   overlay.addEventListener('pointerdown', (e) => {
     const now = host.live(), tool = host.tool();
     if (!now || tool === 'view' || e.button || !e.isPrimary) return;
     // Stops the drag from selecting text on the page
     e.preventDefault();
     overlay.focus({ preventScroll: true });
-    ({ shapes: dragShape, photo: dragPhoto, brush })[tool](e, now);
+    ({ shapes: dragShape, photo: dragPhoto, brush, focus: aim })[tool](e, now);
   });
   // On touch screens the canvas scrolls the page until a shape is tapped
   overlay.addEventListener('click', (e) => {
@@ -206,7 +220,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
 
   overlay.addEventListener('keydown', (e) => {
     const tool = host.tool(), r = host.recipe(), step = e.shiftKey ? 0.05 : 0.01;
-    if ((tool !== 'shapes' && tool !== 'photo') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((tool !== 'shapes' && tool !== 'photo' && tool !== 'focus') || e.metaKey || e.ctrlKey || e.altKey) return;
     const [dx, dy] = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key] ?? [0, 0];
     const scale = e.key === '+' || e.key === '=' ? 1.05 : e.key === '-' || e.key === '_' ? 1 / 1.05 : 1;
     const turn = tool === 'shapes' ? (e.key === ']' ? 0.0873 : e.key === '[' ? -0.0873 : 0) : 0;
@@ -214,6 +228,11 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     if ((e.key === 'Delete' || e.key === 'Backspace') && tool === 'shapes') { e.preventDefault(); host.remove(); return; }
     if (!dx && !dy && scale === 1 && !turn) return;
     e.preventDefault();
+    if (tool === 'focus') {
+      const { at, amount, size } = r.focus;
+      if (amount) host.commit({ ...r, focus: { amount, size: clamp(size + Math.log(scale), 0, 1), at: [clamp(at[0] + dx, 0, 1), clamp(at[1] + dy, 0, 1)] } });
+      return;
+    }
     if (tool === 'photo') {
       const next = structuredClone(r), look = next.layers[host.layer()];
       look.x = clamp(look.x + dx, -3, 3); look.y = clamp(look.y + dy, -3, 3); look.zoom = clamp(look.zoom * scale, 0.2, 5);

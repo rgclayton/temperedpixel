@@ -1,7 +1,7 @@
 import { moodIds, moods } from './moods';
 import { patternIds, patterns } from './patterns';
 import type { PhotoTraits } from './photo';
-import { plan, smallShapes, toPieces } from './plan';
+import { middleOf, plan, smallShapes, toPieces } from './plan';
 import { backdrops, keepGround, layouts, looks, paletteFor, seed, slanted, usualBackdrops, type Locks, type Look, type Recipe, type Wishes } from './recipe';
 import { clamp, shuffle, type Rng } from './rng';
 import { shapeIds, silhouettes, type ShapeId } from './silhouettes';
@@ -89,6 +89,8 @@ export function variations(now: Recipe, locks: Locks, wishes: Wishes, photo: Pho
       else Object.assign(next, { palette, ownBackground: false, ground: { kind: now.ground.kind, angle: now.ground.angle } });
       changes.push(next.mood === now.mood ? 'New colors' : `${moods[next.mood].label} colors`);
     } else if (locks.ground) Object.assign(next, keepGround(now, next.palette));
+    // Follow the lead shape to its new place
+    if (moves.includes('layout') || moves.includes('look')) next.focus.at = middleOf(next);
     return { recipe: next, changes };
   };
   return (bold ? big : small).map((moves, i) => {
