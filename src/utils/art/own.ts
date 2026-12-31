@@ -104,10 +104,14 @@ const problems = {
 
 /** Read an uploaded graphic as a shape. Throws an Error with a message for the visitor. */
 export async function readShape(file: File): Promise<ShapeFile & { note: string }> {
-  const fail = (why: string) => new Error(`${file.name} ${why}`);
-  let art: { image: CanvasImageSource; w: number; h: number };
-  try { art = await open(file); } catch { throw fail("couldn't be opened. Try an SVG or PNG."); }
+  let art: Opened;
+  try { art = await open(file); } catch { throw new Error(`${file.name} couldn't be opened. Try an SVG or PNG.`); }
+  try { return shapeFrom(art, file); } finally { if ('close' in art.image) art.image.close(); }
+}
 
+interface Opened { image: ImageBitmap | HTMLImageElement; w: number; h: number }
+function shapeFrom(art: Opened, file: File): ShapeFile & { note: string } {
+  const fail = (why: string) => new Error(`${file.name} ${why}`);
   const draw = (x: number, y: number, w: number, h: number) => {
     const k = (WORK - PAD * 2) / Math.max(w, h), canvas = document.createElement('canvas');
     canvas.width = Math.ceil(w * k) + PAD * 2; canvas.height = Math.ceil(h * k) + PAD * 2;
@@ -136,7 +140,7 @@ export async function readShape(file: File): Promise<ShapeFile & { note: string 
   return { label: name[0].toUpperCase() + name.slice(1), path: result.path, note };
 }
 
-async function open(file: File) {
+async function open(file: File): Promise<Opened> {
   if (!isSvg(file)) {
     const image = await createImageBitmap(file);
     return { image, w: image.width, h: image.height };

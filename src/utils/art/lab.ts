@@ -20,6 +20,8 @@ interface Kept extends State { thumb: string }
 const BUILD_MS = 2600;
 const MAX_KEPT = 12;
 const MAX_UNDO = 60;
+/** Biggest recipe file to read, in bytes. A full set of uploaded shapes is under half of this. */
+const MAX_FILE = 8e6;
 const SIGN_KEY = 'art-lab-signature';
 const SHAPES_KEY = 'art-lab-shapes';
 const GUIDE_KEY = 'art-lab-guide-seen';
@@ -30,7 +32,9 @@ const BATCH = 12;
 
 const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
-export function startLab(root: HTMLElement) {
+/** Runs the page. Returns a function that stops everything when the visitor leaves. */
+export function startLab(root: HTMLElement): () => void {
+  const gone = new AbortController(), { signal } = gone;
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const all = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
   const canvas = $<HTMLCanvasElement>('[data-canvas]');
@@ -64,10 +68,13 @@ export function startLab(root: HTMLElement) {
   let past: State[] = [];
   let last: State | null = null;
   let changedAt = 0;
-  let undoing = false;
+  /** Set by a press, so the next change undoes on its own */
+  let pressed = false;
   let kept: Kept[] = [];
   let current: Kept | null = null;
   let pieceCount = 0;
+  /** A new piece that isn't in the strip yet */
+  let fresh: number | null = null;
   let run = 0;
   let pending = 0;
   let building = false;
@@ -112,14 +119,28 @@ export function startLab(root: HTMLElement) {
     shown: shownFor(r, from),
   });
 
+  interface Showing { animate?: boolean; keep?: boolean; draft?: boolean }
   /** Draw the recipe. Returns false if something newer took over. A draft skips the thumbnail and undo step. */
-  async function show({ animate = false, keep = false, draft = false } = {}): Promise<boolean> {
+  async function show(how: Showing = {}): Promise<boolean> {
     const id = ++run;
+    try { return await render(id, how); } catch (e) {
+      console.error(e);
+      if (id === run) { idle(); say("That piece couldn't be drawn. Undo goes back to the last one."); }
+      return false;
+    }
+  }
+  function idle() { building = false; buildBtn.textContent = 'Replay build'; }
+
+  async function render(id: number, { animate = false, keep = false, draft = false }: Showing): Promise<boolean> {
     clearTimeout(pending);
+    if (keep) { editor.cancel(); fresh = ++pieceCount; }
+    // The page can change while this draws, so work from copies
+    const now: State = { id: fresh ?? current?.id ?? (fresh = ++pieceCount), recipe: structuredClone(recipe), photos: [...photos], mood: wishes().mood }, { recipe: art } = now;
+    if (!draft) log(now, keep);
     building = false;
     // Drafts leave the selection box up while the next picture is on its way
     if (!draft) live = null;
-    const piece = plan(recipe), { w, h } = piece.art;
+    const piece = plan(art), { w, h } = piece.art;
     const px = PREVIEW_EDGE / Math.max(w, h), width = Math.round(w * px), height = Math.round(h * px);
     const marks = await marksFor(piece, () => id === run);
     if (!marks || id !== run) return false;
@@ -131,8 +152,8 @@ export function startLab(root: HTMLElement) {
     // Tweaks draw off-screen and swap in, so the picture never flashes
     const target = animate ? canvas : document.createElement('canvas');
     target.width = width; target.height = height;
-    const painter = createPainter(target.getContext('2d')!, piece, marks, px, photosFor(recipe, photos));
-    const goal = Math.round(painter.total * recipe.stop);
+    const painter = createPainter(target.getContext('2d')!, piece, marks, px, photosFor(art, now.photos));
+    const goal = Math.round(painter.total * art.stop);
     for (const el of [canvas, canvas.parentElement!]) el.style.setProperty('--ratio', String(w / h));
 
     let done = 0;
@@ -147,49 +168,50 @@ export function startLab(root: HTMLElement) {
       if (done < goal) await frame();
       if (id !== run) return false;
     }
-    if (stopRequested) recipe.stop = done / painter.total;
+    if (stopRequested) recipe.stop = art.stop = done / painter.total;
     painter.finish();
     if (target !== canvas) {
       canvas.width = width; canvas.height = height;
       canvas.getContext('2d')!.drawImage(target, 0, 0);
     }
-    building = false;
+    idle();
     live = { plan: piece, painter, canvas: target };
     if (selected !== null && selected >= piece.art.groups.length) selected = null;
     editor.place();
-    buildBtn.textContent = 'Replay build';
-    canvas.setAttribute('aria-label', `Generated art: ${describe(recipe)}, ${recipe.width} by ${recipe.height} inches`);
-    if (!draft) remember(keep);
+    canvas.setAttribute('aria-label', `Generated art: ${describe(art)}, ${art.width} by ${art.height} inches`);
+    if (!draft) remember(now);
     return true;
   }
 
-  function remember(asNew: boolean) {
+  function remember(now: State) {
     const small = document.createElement('canvas');
     const k = 160 / Math.max(canvas.width, canvas.height);
     small.width = Math.round(canvas.width * k); small.height = Math.round(canvas.height * k);
     const sctx = small.getContext('2d')!;
     sctx.imageSmoothingQuality = 'high';
     sctx.drawImage(canvas, 0, 0, small.width, small.height);
-    const entry: Kept = { id: asNew || !current ? ++pieceCount : current.id, recipe: structuredClone(recipe), photos: [...photos], mood: wishes().mood, thumb: small.toDataURL('image/jpeg', 0.8) };
-    log(entry, asNew);
-    if (asNew || !current) kept = [entry, ...kept].slice(0, MAX_KEPT);
-    else kept = kept.map((k) => (k === current ? entry : k));
+    const entry: Kept = { ...now, thumb: small.toDataURL('image/jpeg', 0.8) };
+    kept = fresh !== null ? [entry, ...kept].slice(0, MAX_KEPT) : kept.map((k) => (k === current ? entry : k));
+    fresh = null;
     current = entry;
     paintStrip();
   }
 
-  /** Remember the state before each change. Quick changes in a row, like a slider drag, undo as one. */
+  const differs = (a: State, b: Pick<State, 'recipe' | 'photos'>) => JSON.stringify(a.recipe) !== JSON.stringify(b.recipe) || a.photos.some((p, i) => p !== b.photos[i]);
+  /** Remember the state before each change. Quick changes from one press, like a slider drag, undo as one. */
   function log(now: State, asNew: boolean) {
-    const changed = last && (JSON.stringify(last.recipe) !== JSON.stringify(now.recipe) || last.photos.some((p, i) => p !== now.photos[i]));
-    if (changed && !undoing) {
-      if (asNew || performance.now() - changedAt > 700) past = [...past, last!].slice(-MAX_UNDO);
+    if (last && differs(last, now)) {
+      if (asNew || pressed || performance.now() - changedAt > 700) past = [...past, last].slice(-MAX_UNDO);
       changedAt = performance.now();
+      pressed = false;
     }
-    undoing = false;
-    last = { id: now.id, recipe: now.recipe, photos: now.photos, mood: now.mood };
+    last = now;
     undoBtn.disabled = !past.length;
   }
   function restore(state: State) {
+    editor.cancel();
+    dropLoads();
+    fresh = null;
     recipe = structuredClone(state.recipe);
     photos = [...state.photos];
     moodSel.querySelector<HTMLOptionElement>('[value="photo"]')!.disabled = !photos[0];
@@ -199,7 +221,8 @@ export function startLab(root: HTMLElement) {
     syncControls();
   }
   function undo() {
-    const back = past.pop();
+    // Mid-drag, undo only drops the drag
+    const midway = editor.cancel() || (last && differs(last, { recipe, photos })), back = midway ? last : past.pop();
     if (!back) return;
     // Undoing a reroll goes back to that piece in the strip instead of replacing this one
     if (current?.id !== back.id) current = kept.find((k) => k.id === back.id) ?? null;
@@ -207,17 +230,18 @@ export function startLab(root: HTMLElement) {
     restore(back);
     selected = was;
     syncControls();
-    undoing = true;
+    last = back;
+    changedAt = 0;
     say('Undone.');
     void show();
   }
   undoBtn.addEventListener('click', undo);
   document.addEventListener('keydown', (e) => {
-    if (!root.isConnected || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
     if ((e.target as HTMLElement).matches?.('input[type="text"], input[type="number"], textarea')) return;
     e.preventDefault();
     undo();
-  });
+  }, { signal });
 
   function paintStrip() {
     const focused = strip.contains(document.activeElement) ? [...strip.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
@@ -258,8 +282,8 @@ export function startLab(root: HTMLElement) {
     const gap = section.getBoundingClientRect().top - tabs[0].parentElement!.getBoundingClientRect().bottom;
     if (gap < -1) scrollBy({ top: gap, behavior: 'instant' });
   }
-  addEventListener('pointerdown', () => { pressing = true; }, true);
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { pressing = false; if (revealing) reveal(); });
+  addEventListener('pointerdown', () => { pressing = pressed = true; }, { capture: true, signal });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { pressing = false; if (revealing) reveal(); }, { signal });
   function openTab(id: Tab) {
     const changed = $(`[data-section="${id}"]`).hidden;
     if (changed) panel.style.minHeight = '';
@@ -476,7 +500,12 @@ export function startLab(root: HTMLElement) {
     try { localStorage.setItem(SHAPES_KEY, JSON.stringify(mine.map((id) => ({ label: silhouettes[id].label, path: silhouettes[id].path })))); } catch { /* storage is off or full; they last until the page closes */ }
   }
 
-  async function addShapes(files: File[], to: ShapeAim) {
+  let tracing = Promise.resolve();
+  /** One batch at a time, so each one sees the shapes before it */
+  function addShapes(files: File[], to: ShapeAim) { tracing = tracing.then(() => traceShapes(files, to)); }
+  async function traceShapes(files: File[], to: ShapeAim) {
+    if (signal.aborted) return;
+    const turn = turns.recipe;
     say(files.length > 1 ? 'Tracing your shapes…' : 'Tracing your shape…');
     await frame();
     const added: ShapeId[] = [], notes: string[] = [];
@@ -489,7 +518,10 @@ export function startLab(root: HTMLElement) {
         if (shape.note) notes.push(`${silhouettes[id].label} ${shape.note}`);
       } catch (e) { notes.push((e as Error).message); }
     }
+    if (signal.aborted) return;
     if (!added.length) { say(notes.join(' ')); return; }
+    // Something newer was opened meanwhile, so don't replace it
+    if (to === 'new' && turn !== turns.recipe) to = 'pool';
     setMine([...mine, ...added]);
     const names = [...new Set(added)].map((id) => silhouettes[id].label).join(', ');
     if (to === 'new') {
@@ -517,7 +549,7 @@ export function startLab(root: HTMLElement) {
   shapeInput.addEventListener('change', () => {
     const files = [...(shapeInput.files ?? [])];
     shapeInput.value = '';
-    if (files.length) void addShapes(files, shapeAim);
+    if (files.length) addShapes(files, shapeAim);
   });
   for (const btn of all('[data-own-add]')) btn.addEventListener('click', () => pickShape(btn.dataset.ownAdd as ShapeAim));
 
@@ -598,8 +630,12 @@ export function startLab(root: HTMLElement) {
   $('[data-only="moved"]').addEventListener('click', () => { selected = null; say('Shapes are back where they started.'); accept({ ...recipe, pieces: null }); $('[data-piece]').focus(); });
 
   function tweak() {
+    editor.cancel();
     syncControls();
     clearTimeout(pending);
+    // Stop drawing the old settings right away
+    run++;
+    idle();
     // Repainting is instant; redrawing shapes waits for quick changes to settle
     pending = window.setTimeout(() => void show(), cached?.key === keyOf(plan(recipe)) ? 0 : 120);
   }
@@ -619,7 +655,7 @@ export function startLab(root: HTMLElement) {
       await frame();
     }
     drafting = false;
-    if (done && mine === run) pending = window.setTimeout(() => void show(), 150);
+    if (done && mine === run && !signal.aborted) pending = window.setTimeout(() => void show(), 150);
   }
 
   function surprise(set: Partial<Recipe> = {}) {
@@ -668,7 +704,7 @@ export function startLab(root: HTMLElement) {
       return { btn, tile };
     });
     varyGrid.replaceChildren(...tiles.map((t) => t.btn.parentElement!));
-    const live = () => id === varyRun && root.isConnected, drawn = new Map(cached ? [[cached.key, cached.marks]] : []);
+    const live = () => id === varyRun, drawn = new Map(cached ? [[cached.key, cached.marks]] : []);
     let rested = performance.now();
     const rest = async () => {
       if (performance.now() - rested > 30) { await frame(); rested = performance.now(); }
@@ -676,16 +712,21 @@ export function startLab(root: HTMLElement) {
     };
     for (const [i, { btn, tile }] of tiles.entries()) {
       if (!await rest()) return;
-      const piece = plan(nine[i].recipe), key = keyOf(piece), marks = drawn.get(key) ?? await makeMarks(piece.art, rest);
-      if (!marks) return;
-      drawn.set(key, marks);
-      const painter = createPainter(tile.getContext('2d')!, piece, marks, px, photosFor(nine[i].recipe, from));
-      for (let done = 0; done < painter.total; done += BATCH) {
-        painter.draw(done, Math.min(painter.total, done + BATCH));
-        if (!await rest()) return;
+      try {
+        const piece = plan(nine[i].recipe), key = keyOf(piece), marks = drawn.get(key) ?? await makeMarks(piece.art, rest);
+        if (!marks) return;
+        drawn.set(key, marks);
+        const painter = createPainter(tile.getContext('2d')!, piece, marks, px, photosFor(nine[i].recipe, from));
+        for (let done = 0; done < painter.total; done += BATCH) {
+          painter.draw(done, Math.min(painter.total, done + BATCH));
+          if (!await rest()) return;
+        }
+        painter.finish();
+        btn.removeAttribute('aria-busy');
+      } catch (e) {
+        console.error(e);
+        btn.parentElement!.remove();
       }
-      painter.finish();
-      btn.removeAttribute('aria-busy');
     }
   }
   $('[data-vary-open]').addEventListener('click', () => { vary.showModal(); $('#vary-title').focus(); void fillVary(); });
@@ -839,17 +880,23 @@ export function startLab(root: HTMLElement) {
   /** Where a new photo goes. "swap" takes over the old one's place; null starts a new piece. */
   type Aim = 'page' | 'shape' | 'guide' | 'swap' | null;
   let adding: 0 | 1 = 0, aim: Aim = null;
+  /** Counts what was picked last, so a slow file can't land on top of a newer choice */
+  const turns = { photo: [0, 0], recipe: 0 };
+  function dropLoads() { turns.photo[0]++; turns.photo[1]++; turns.recipe++; }
   function pickPhoto(to: Aim, slot: 0 | 1 = 0) {
     adding = slot;
     aim = to;
     photoInput.click();
   }
   async function addPhoto(file: File, slot: 0 | 1 = 0, to: Aim = null) {
+    const turn = ++turns.photo[slot];
+    turns.recipe++;
     let bitmap: ImageBitmap;
     try {
       bitmap = await createImageBitmap(file);
+      if (turn !== turns.photo[slot]) { bitmap.close(); return; }
     } catch {
-      say(`This browser can't open ${file.name}. Try a JPEG or PNG.`);
+      if (turn === turns.photo[slot]) say(`This browser can't open ${file.name}. Try a JPEG or PNG.`);
       return;
     }
     const k = 96 / Math.max(bitmap.width, bitmap.height);
@@ -929,6 +976,7 @@ export function startLab(root: HTMLElement) {
   $('[data-photo-pick2]').addEventListener('click', () => pickPhoto(null, 1));
   $('[data-to-photo]').addEventListener('click', () => { openTab('photo'); $('[data-photo-pick]').focus({ preventScroll: true }); });
   $('[data-photo-clear]').addEventListener('click', () => {
+    dropLoads();
     const plain = plainMix(), gone = layer, pick = $('[data-photo-pick]');
     const before = pick.getBoundingClientRect().top;
     // Keep the page as tall as it was, so the button stays under the pointer
@@ -1027,7 +1075,7 @@ export function startLab(root: HTMLElement) {
   /* ---------- Signature ---------- */
 
   const pad = $<HTMLCanvasElement>('[data-sign]');
-  let pen: number[] | null = null;
+  let pen: number[] | null = null, penId = 0;
   function savedSign(): number[][] | null {
     try { const v = JSON.parse(localStorage.getItem(SIGN_KEY) ?? 'null'); return Array.isArray(v) && v.length ? v : null; } catch { return null; }
   }
@@ -1047,11 +1095,11 @@ export function startLab(root: HTMLElement) {
     const r = pad.getBoundingClientRect(), fix = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1e4) / 1e4;
     return [fix((e.clientX - r.left) / r.width), fix((e.clientY - r.top) / r.width)];
   };
-  pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); pen = [...signAt(e), ...signAt(e)]; drawSign(); });
-  pad.addEventListener('pointermove', (e) => { if (pen && pen.length < 600) { pen.push(...signAt(e)); drawSign(); } });
+  pad.addEventListener('pointerdown', (e) => { if (pen) return; pad.setPointerCapture(e.pointerId); penId = e.pointerId; pen = [...signAt(e), ...signAt(e)]; drawSign(); });
+  pad.addEventListener('pointermove', (e) => { if (pen && e.pointerId === penId && pen.length < 600) { pen.push(...signAt(e)); drawSign(); } });
   const setSign = (sign: number[][]) => accept({ ...recipe, finish: { ...recipe.finish, sign } });
-  for (const type of ['pointerup', 'pointercancel']) pad.addEventListener(type, () => {
-    if (!pen) return;
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(type, (e) => {
+    if (!pen || e.pointerId !== penId) return;
     const sign = [...recipe.finish.sign, pen].slice(0, 60);
     pen = null;
     try { localStorage.setItem(SIGN_KEY, JSON.stringify(sign)); } catch { /* storage is off; the piece still keeps it */ }
@@ -1067,7 +1115,7 @@ export function startLab(root: HTMLElement) {
     e.preventDefault();
     stage.classList.remove('dropping');
     const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
-    if (file && isSvg(file)) void addShapes([file], 'canvas');
+    if (file && isSvg(file)) addShapes([file], 'canvas');
     else if (file) void addPhoto(file);
     else say('Drop an image file, such as a JPEG or PNG.');
   });
@@ -1172,6 +1220,7 @@ export function startLab(root: HTMLElement) {
       painter.finish();
       // Oversized canvases go blank instead of throwing; the background is always opaque
       if (ctx.getImageData(0, 0, 1, 1).data[3] === 0) throw new Error('Canvas too large');
+      painter.free();
       say('Writing the file…');
       const png = await new Promise<Blob | null>((done) => big.toBlob(done, 'image/png'));
       if (!png) throw new Error('No image data');
@@ -1196,7 +1245,9 @@ export function startLab(root: HTMLElement) {
     const file = recipeInput.files?.[0];
     recipeInput.value = '';
     if (!file) return;
-    const opened = parseRecipe(await file.text());
+    dropLoads();
+    const turn = turns.recipe, opened = file.size > MAX_FILE ? null : parseRecipe(await file.text().catch(() => ''));
+    if (turn !== turns.recipe) return;
     if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
     recipe = opened;
     setMine([...mine, ...ownIn(opened)]);
@@ -1219,4 +1270,13 @@ export function startLab(root: HTMLElement) {
   } catch { setMine([]); }
   syncControls();
   void show({ animate: true, keep: true });
+
+  return () => {
+    gone.abort();
+    run++;
+    varyRun++;
+    clearTimeout(pending);
+    dropLoads();
+    editor.cancel();
+  };
 }

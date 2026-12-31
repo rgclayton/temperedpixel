@@ -82,7 +82,7 @@ type Live = NonNullable<ReturnType<Host['live']>>;
 
 export function startEditor(overlay: HTMLElement, host: Host) {
   const box = overlay.querySelector<HTMLElement>('[data-box]')!, ring = overlay.querySelector<HTMLElement>('[data-ring]')!, target = overlay.querySelector<HTMLElement>('[data-target]')!;
-  let ticket = 0;
+  let ticket = 0, stop: ((keep: boolean) => void) | null = null;
   const soon = (draw: () => void) => { cancelAnimationFrame(ticket); ticket = requestAnimationFrame(() => { draw(); host.flip(); }); };
 
   function place(move: Partial<Move> = {}) {
@@ -125,23 +125,24 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
 
-  function track(e: PointerEvent, move: (x: number, y: number) => void, done: () => void) {
+  function track(e: PointerEvent, move: (x: number, y: number) => void, done: (keep: boolean) => void) {
+    stop?.(false);
     overlay.setPointerCapture(e.pointerId);
     const onMove = (m: PointerEvent) => {
       if (m.pointerId !== e.pointerId) return;
       for (const step of m.getCoalescedEvents?.().length ? m.getCoalescedEvents() : [m]) move(...spot(step));
     };
-    const end = (m: PointerEvent) => {
-      if (m.pointerId !== e.pointerId) return;
+    const ends = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
+    const end = (m: PointerEvent) => { if (m.pointerId === e.pointerId) finish(true); };
+    const finish = stop = (keep) => {
+      stop = null;
       overlay.removeEventListener('pointermove', onMove);
-      overlay.removeEventListener('pointerup', end);
-      overlay.removeEventListener('pointercancel', end);
+      for (const type of ends) overlay.removeEventListener(type, end);
       cancelAnimationFrame(ticket);
-      done();
+      done(keep);
     };
     overlay.addEventListener('pointermove', onMove);
-    overlay.addEventListener('pointerup', end);
-    overlay.addEventListener('pointercancel', end);
+    for (const type of ends) overlay.addEventListener(type, end);
   }
 
   function dragShape(e: PointerEvent, now: Live) {
@@ -163,8 +164,8 @@ export function startEditor(overlay: HTMLElement, host: Host) {
       draw ??= now.painter.lift(i);
       place(change);
       soon(() => draw!(change));
-    }, () => {
-      if (draw) host.commit(movePiece(host.recipe(), i, { ...change, dx: change.dx / art.w, dy: change.dy / art.h }));
+    }, (keep) => {
+      if (keep && draw) host.commit(movePiece(host.recipe(), i, { ...change, dx: change.dx / art.w, dy: change.dy / art.h }));
     });
   }
 
@@ -177,7 +178,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
       next.layers[at].y = clamp(oy + y - sy, -3, 3);
       const r = next;
       soon(() => now.painter.reframe(host.shown(r), r.strokes));
-    }, () => { if (next) host.commit(next); });
+    }, (keep) => { if (keep && next) host.commit(next); });
   }
 
   function brush(e: PointerEvent, now: Live) {
@@ -198,7 +199,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
       stroke.pts.push(...point(x, y));
       lx = x; ly = y;
       draw();
-    }, () => host.commit(next));
+    }, (keep) => { if (keep) host.commit(next); });
   }
 
   function warp(e: PointerEvent, now: Live) {
@@ -210,6 +211,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     const add = () => {
       if (kind === 'drip') stroke.pts.splice(2, 2, round(lx), round(ly));
       else if (stroke.pts.length < MAX_POINTS) stroke.pts.push(round(lx), round(ly));
+      else { clearInterval(hold); return; }
       soon(() => now.painter.rewarp(next.warps));
     };
     // Holding still keeps going, except for the ones that follow the pointer
@@ -219,7 +221,7 @@ export function startEditor(overlay: HTMLElement, host: Host) {
       if (Math.hypot((x - lx) * art.w, (y - ly) * art.h) < size * short * (hold ? 0.12 : 0.04)) return;
       lx = x; ly = y;
       add();
-    }, () => { clearInterval(hold); if (stroke.pts.length > 2) host.commit(next); });
+    }, (keep) => { clearInterval(hold); if (keep && stroke.pts.length > 2) host.commit(next); });
   }
 
   function aim(e: PointerEvent, now: Live) {
@@ -281,5 +283,9 @@ export function startEditor(overlay: HTMLElement, host: Host) {
     host.commit(movePiece(r, host.selected()!, { dx, dy, scale, turn }));
   });
 
-  return { place };
+  return {
+    place,
+    /** Drop whatever is being dragged or painted. Returns whether anything was. */
+    cancel() { const busy = stop !== null; stop?.(false); return busy; },
+  };
 }

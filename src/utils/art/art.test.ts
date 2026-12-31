@@ -81,6 +81,20 @@ it.each(Object.keys(backgroundStyles) as BackgroundId[])('%s fills the page arou
 });
 
 describe('parseRecipe', () => {
+  it('survives shapes with no copies and values that are not text', () => {
+    const raw = { ...make('hero'), depth: 0.8, pieces: [{ id: 0, at: [0.5, 0.5], size: 0.3, spots: [] }] };
+    expect(parseRecipe(JSON.stringify(raw))!.pieces![0].spots).toEqual([[0, 0, 0]]);
+    expect(parseRecipe(JSON.stringify({ ...raw, look: { toString: 1 } }))).toBeNull();
+    expect(parseRecipe(JSON.stringify({ ...raw, photo: { name: { toString: 1 } } }))).toBeNull();
+  });
+
+  it('limits how many copies a file can ask for', () => {
+    const piece = { id: 0, at: [0.5, 0.5], size: 0.3, spots: Array(200).fill([0, 0, 0]) };
+    const { pieces } = parseRecipe(JSON.stringify({ ...make('hero'), pieces: Array(40).fill(piece) }))!;
+    expect(pieces).toHaveLength(40);
+    expect(pieces!.reduce((n, p) => n + p.spots.length, 0)).toBeLessThan(1300);
+  });
+
   it('rejects files that are not recipes', () => {
     const good = make('hero');
     for (const bad of ['nope', 'null', '{}', JSON.stringify({ ...good, look: 'toString' }), JSON.stringify({ ...good, palette: { bg: ['red', 'blue'], inks: [] } })]) {

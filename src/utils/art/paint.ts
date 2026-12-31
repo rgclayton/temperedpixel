@@ -29,6 +29,8 @@ export interface Painter {
   landing: (x: number, y: number) => [number, number];
   /** Pick up one shape. Call the result to redraw it moved, sized and turned about a point. */
   lift: (group: number) => (move: Move) => void;
+  /** Give back the memory of a finished print. Nothing else works afterward. */
+  free: () => void;
 }
 export interface Move { about: [number, number]; dx: number; dy: number; scale: number; turn: number }
 export interface Photos { guide: PhotoSource | null; shown: Shown[] }
@@ -642,6 +644,7 @@ export function createPainter(page: Ctx, { near, depth, melt, look, art, colors,
     },
     source: (x, y) => (bent ? sourceOf(bent, x, y) : [x, y]),
     landing: (x, y) => (bent ? landing(bent, x, y) : [x, y]),
+    free() { for (const c of [ctx.canvas, out.canvas, ground0, whole]) if (c && c !== page.canvas) c.width = 0; },
     lift(group) {
       const rest = redraw((g) => g !== group), one = redraw((g) => g === group);
       return ({ about: [ax, ay], dx, dy, scale: grow, turn }) => {

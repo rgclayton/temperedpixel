@@ -373,9 +373,13 @@ const shapeGroups = [
   import { onPageReady } from '../../utils/page-ready';
   import { startLab } from '../../utils/art/lab';
 
+  let stop: (() => void) | null = null;
+  const leave = () => { stop?.(); stop = null; };
+  document.addEventListener('astro:before-swap', leave);
   onPageReady(() => {
+    leave();
     const root = document.querySelector<HTMLElement>('[data-art-lab]');
-    if (root) startLab(root);
+    if (root) stop = startLab(root);
   });
 </script>
 

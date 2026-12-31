@@ -35,6 +35,8 @@ export const MAX_INCHES = 36;
 export const MAX_AREA = 24 * 36;
 
 export const MAX_PIECES = 40;
+/** Most copies of shapes in an opened recipe, all together. More than the page can make itself. */
+const MAX_COPIES = 1200;
 
 export interface PhotoRef { name: string; spots: [number, number][] }
 
@@ -211,8 +213,9 @@ export function recipeText(recipe: Recipe): string {
 
 /** Check a recipe file from disk. Returns null if it isn't one; clamps numbers that are out of range. */
 export function parseRecipe(text: string): Recipe | null {
-  let raw: any;
-  try { raw = JSON.parse(text); } catch { return null; }
+  try { return readRecipe(JSON.parse(text)); } catch { return null; }
+}
+function readRecipe(raw: any): Recipe | null {
   if (raw?.version !== 2 || !Object.hasOwn(looks, raw.look) || !Object.hasOwn(layouts, raw.layout) || !Object.hasOwn(backdrops, raw.backdrop) || !moodIds.includes(raw.mood)) return null;
 
   const hex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -232,9 +235,15 @@ export function parseRecipe(text: string): Recipe | null {
   const photoRef = (v: any): PhotoRef | null => v ? {
     name: String(v.name ?? 'photo').slice(0, 200), spots: Array.isArray(v.spots) ? v.spots.slice(0, 12).filter(Array.isArray).map(pair) : [],
   } : null;
+  let copies = MAX_COPIES;
+  const spots = (v: unknown): Piece['spots'] => {
+    const list = (Array.isArray(v) ? v : []).slice(0, Math.max(1, Math.min(200, copies)));
+    copies -= list.length;
+    return list.length ? list.map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]) : [[0, 0, 0]];
+  };
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
-    spots: (Array.isArray(v?.spots) ? v.spots : [[0, 0, 0]]).slice(0, 200).map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]),
+    spots: spots(v?.spots),
     ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(typeof v?.tinySize === 'number' ? { tinySize: num(v.tinySize, 0, 1, 0.5) } : {}), ...(typeof v?.near === 'number' ? { near: num(v.near, 0, 1, 0.5) } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
