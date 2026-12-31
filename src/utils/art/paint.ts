@@ -2,7 +2,7 @@ import { backgroundStyles, type BackMark } from './backdrops';
 import { adjust, alpha, chroma, hexToLab, labToHex, mix, rgbToLab } from './color';
 import { drawPhotos, finishing, lineMask, photoRect, sheet, type Shown, type Tints } from './compose';
 import { fieldFrom, noise, type Field } from './field';
-import { drawInk, fine, handOf, ink, ringOf, type Inked } from './ink';
+import { again, drawInk, fine, handOf, ink, ringOf, scratches, type Inked } from './ink';
 import type { PhotoLook, Stroke } from './layers';
 import { patterns, TINY, tinyFrom, type Bead, type Mark, type Tiny } from './patterns';
 import { readable, type Art, type Colors, type Plan } from './plan';
@@ -168,7 +168,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   // Lines get their own layer whenever something has to happen to them as a whole
   const visible = shown.filter((s) => s.look.use !== 'guide' && s.look.strength > 0);
   let mask = lineMask(shown, art, tints, lines.front, lines.frontAmount, set.strokes.filter((s) => s.on === 'lines'));
-  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0;
+  const layered = stacked || mask !== null || lines.strength < 1 || lines.blend !== 'normal' || feel.misprint > 0 || feel.hand > 1;
   const layer = () => {
     const [, c] = sheet(out.canvas.width, out.canvas.height);
     c.setTransform(px, 0, 0, px, 0, 0);
@@ -245,7 +245,9 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
   const hand = feel.hand > 0 ? handOf(feel.hand, colors.seed) : null;
   const bend = hand?.bend ?? ((x: number, y: number): [number, number] => [x, y]);
   // The second ink lands a little off, the same way across the page
-  const slip = feel.misprint * 5;
+  const slip = feel.misprint * 6.1, slipX = slip * Math.cos((feel.angle / 180) * Math.PI), slipY = slip * Math.sin((feel.angle / 180) * Math.PI);
+  // Rough edges need closer points
+  const detail = hand?.rough ? 1.8 : 6;
 
   const steps: { count: number; group: number; draw: (i: number) => void }[] = [];
   const add = (count: number, group: number, draw: (i: number) => void) => { if (count) steps.push({ count, group, draw }); };
@@ -277,7 +279,9 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       // Round ends would show as dots where see-through runs meet
       if (hand) {
         ctx.fillStyle = ctx.strokeStyle;
-        drawInk(ctx, ink(hand, fine(pts), style.joined ? 0 : i, !style.joined), ctx.lineWidth, undefined, undefined, !style.joined);
+        const line = ink(hand, fine(pts, detail), style.joined ? 0 : i, !style.joined);
+        drawInk(ctx, line, ctx.lineWidth, undefined, undefined, !style.joined);
+        if (hand.rough && !style.joined) drawInk(ctx, again(hand, line, ctx.lineWidth, 1), ctx.lineWidth);
         return;
       }
       if (style.joined) ctx.lineCap = 'butt';
@@ -313,7 +317,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       if (fill || (stacked && g)) add(1, g, () => {
         ctx.save();
         if (!fill) ctx.globalCompositeOperation = 'destination-out';
-        ctx.translate(spot.x + (fill ? slip : 0), spot.y + (fill ? slip : 0));
+        ctx.translate(spot.x + (fill ? slipX : 0), spot.y + (fill ? slipY : 0));
         ctx.rotate(spot.rot);
         ctx.fillStyle = fill ?? '#000';
         if (fill && strong) {
@@ -385,7 +389,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
           stroke(x, y, t);
           if (hand) {
             ctx.fillStyle = ctx.strokeStyle;
-            drawInk(ctx, ink(hand, ringOf(x, y, mark.r), i), ctx.lineWidth);
+            drawInk(ctx, ink(hand, fine(ringOf(x, y, mark.r), detail), i), ctx.lineWidth);
             return;
           }
           ctx.beginPath();
@@ -394,15 +398,16 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
           return;
         }
         // Long lines change color along the way
-        const run = 22, pts = hand ? fine(mark.pts) : mark.pts;
+        const run = hand?.rough ? 60 : 22, pts = hand ? fine(mark.pts, detail) : mark.pts;
         const drawn: Inked | null = hand && ink(hand, pts.map(([a, b]) => move(a, b)), i);
+        const passes = drawn && hand?.rough ? [1, 2].map((n) => again(hand, drawn, mark.width, n)) : [];
         for (let k = 0; k < pts.length - 1; k += run) {
           const part = pts.slice(k, k + run + 1).map(([a, b]) => move(a, b)), m = part.length >> 1;
           const [a, b] = pts[Math.min(pts.length - 1, k + m)];
           stroke(...part[m], colorAt(...part[m], a, b)[2]);
           if (drawn) {
             ctx.fillStyle = ctx.strokeStyle;
-            drawInk(ctx, drawn, ctx.lineWidth, k, Math.min(pts.length - 1, k + run));
+            for (const line of [drawn, ...passes]) drawInk(ctx, line, ctx.lineWidth, k, Math.min(pts.length - 1, k + run));
             continue;
           }
           trace(ctx, part);
@@ -411,6 +416,19 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       });
     }
   });
+
+  if (hand?.rough) {
+    const plate = scratches(colors.seed, w, h, hand.rough);
+    // Every other scratch holds ink. The rest scrape it off, down to the ground.
+    add(plate.length, -1, (i) => {
+      const { pts, width, deep } = plate[i], [x, y] = pts[pts.length >> 1], holds = i % 2 === 0;
+      ctx.save();
+      if (!holds) ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = holds ? css(clear(pageRamp(sweep(x, y)), x, y), 1, deep * 0.7 * (1 - quiet(x, y, i))) : `rgba(0,0,0,${deep})`;
+      drawInk(ctx, ink(hand, fine(pts, detail), i), width * (holds ? 1 : 1.5));
+      ctx.restore();
+    });
+  }
 
   // The most vivid ink that differs from the first one, which leads the piece
   const [, p, q] = hexToLab(colors.inks[0]), second = [...colors.inks].sort((a, b) => far(b) - far(a))[0];
@@ -439,7 +457,7 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
       out.globalAlpha = lines.strength * 0.8;
       for (let y = 0; y < height; y += tall) {
         s.globalCompositeOperation = 'copy';
-        s.drawImage(source, slip * px, slip * px * 0.7 - y);
+        s.drawImage(source, slipX * px, slipY * px - y);
         s.globalCompositeOperation = 'source-in';
         s.fillStyle = second;
         if (strong) {

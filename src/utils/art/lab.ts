@@ -351,12 +351,13 @@ export function startLab(root: HTMLElement) {
       const out = root.querySelector(`[data-out="${input.dataset.set}"]`);
       if (out) out.textContent = key === 'angle' ? `${from[key]}°` : `${Math.round(from[key] * 100)}%`;
     }
+    $('[data-slip]').style.transform = `rotate(${recipe.feel.angle}deg)`;
     const look = recipe.layers[layer], showing = photos.some((p, i) => p && recipe.layers[i].use !== 'guide');
     const when: Record<string, boolean> = {
       photo: !!photos[0], 'no-photo': !photos[0], 'one-photo': !photos[1], pair: !!(photos[0] && photos[1]), placed: !!photos[layer] && look.use !== 'guide', fade: look.fade !== 'none',
       front: recipe.lines.front !== 'none', page: uses('page'), behind: uses('page'),
       'two-colors': recipe.ground.kind !== 'solid', angle: recipe.ground.kind === 'linear' && !uses('page'), 'own-ground': recipe.ownBackground,
-      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', focus: tool === 'focus', focused: recipe.focus.amount > 0, signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
+      border: recipe.finish.border !== 'none', 'line-border': recipe.finish.border === 'line', brush: tool === 'brush', focus: tool === 'focus', focused: recipe.focus.amount > 0, misprint: recipe.feel.misprint > 0, signed: recipe.finish.sign.length > 0, strokes: recipe.strokes.length > 0,
       resign: !recipe.finish.sign.length && !!savedSign(), moved: recipe.pieces !== null,
     };
     for (const el of all('[data-only]')) if (el.dataset.only! in when) el.hidden = !when[el.dataset.only!];

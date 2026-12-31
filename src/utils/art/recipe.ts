@@ -4,7 +4,7 @@ import { blendPalettes, INK_COUNT, moodForPhoto, moodIds, moodPalette, moods, ph
 import { patternIds, type PatternId } from './patterns';
 import type { PhotoTraits } from './photo';
 import { backgroundOf } from './plan';
-import { clamp, lerp, pick, type Rng } from './rng';
+import { clamp, lerp, pick, rng, type Rng } from './rng';
 import { addOwn, MAX_OWN, shapeIds, silhouettes, type ShapeId } from './silhouettes';
 
 export const looks = { beads: 'Beads and flow', lines: 'Line art', cut: 'Color shapes' } as const;
@@ -128,6 +128,7 @@ export function reroll(now: Recipe, locks: Locks, wishes: Wishes, photo: PhotoTr
     next.ground = { kind: r() < 0.8 ? 'mood' : pick(r, ['linear', 'radial']), angle: Math.floor(r() * 24) * 15 };
     next.gradient = between([0.7, 1]);
     next.texture = between(moods[next.mood].texture);
+    next.feel = { ...now.feel, angle: Math.floor(rng(`${next.seeds.color}:slip`)() * 72) * 5 };
   }
   if (!locks.layout) {
     next.seeds.layout = seed(r);

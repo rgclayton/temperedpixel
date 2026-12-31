@@ -222,8 +222,8 @@ describe('hand-drawn lines', () => {
 
   it('is off in older recipes and survives saving', () => {
     const recipe = make('hero'), { feel: _, ...old } = recipe;
-    expect(parseRecipe(JSON.stringify(old))!.feel).toEqual({ hand: 0, misprint: 0 });
-    expect(parseRecipe(recipeText({ ...recipe, feel: { hand: 0.4, misprint: 7 } }))!.feel).toEqual({ hand: 0.4, misprint: 1 });
+    expect(parseRecipe(JSON.stringify(old))!.feel).toEqual({ hand: 0, misprint: 0, angle: 35 });
+    expect(parseRecipe(recipeText({ ...recipe, feel: { hand: 1.6, misprint: 7, angle: 200 } }))!.feel).toEqual({ hand: 1.6, misprint: 1, angle: 200 });
   });
 });
 

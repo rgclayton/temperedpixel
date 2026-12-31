@@ -44,8 +44,8 @@ export interface Finish {
   /** Pen strokes as x, y pairs; x runs 0 to 1 and y uses the same scale */
   sign: number[][];
 }
-/** How hand-made it looks, 0 to 1. At 0 lines are perfectly clean. */
-export interface Feel { hand: number; /** How far the ink colors slip apart, like a screen print */ misprint: number }
+/** How hand-made it looks. At 0 lines are perfectly clean; past 1, up to 2, they look scratched into a plate. */
+export interface Feel { hand: number; /** How far the ink colors slip apart, like a screen print */ misprint: number; /** Which way they slip, in degrees clockwise from right */ angle: number }
 /** Where the eye should land. Things get quieter away from it. */
 export interface Focus { /** Share of the page */ at: [number, number]; /** 0 is off */ amount: number; size: number }
 export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; finish: Finish; feel: Feel; focus: Focus }
@@ -57,7 +57,7 @@ const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', fron
 export const plainMix = (): Mix => ({
   layers: [{ ...plainPhoto, use: 'guide' }, { ...plainPhoto, fade: 'bottom', fadeAmount: 0.6 }],
   lines: { ...plainLines }, strokes: [], finish: { border: 'none', borderSize: 0.4, outside: 'art', title: '', date: '', sign: [] },
-  feel: { hand: 0, misprint: 0 }, focus: { at: [0.5, 0.5], amount: 0, size: 0.4 },
+  feel: { hand: 0, misprint: 0, angle: 35 }, focus: { at: [0.5, 0.5], amount: 0, size: 0.4 },
 });
 
 export interface StyleChange { photo: PhotoLook; lines: LineLook; look?: 'beads' | 'lines' | 'cut'; backdrop?: 'flow' | 'contour'; anchor: [number, number] }
@@ -118,7 +118,7 @@ export function parseMix(raw: any): Mix {
       border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), outside: one(outsides, f.outside, 'art'), title: text(f.title), date: text(f.date),
       sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),
     },
-    feel: { hand: num(feel.hand, 0, 1, 0), misprint: num(feel.misprint, 0, 1, 0) },
+    feel: { hand: num(feel.hand, 0, 2, 0), misprint: num(feel.misprint, 0, 1, 0), angle: num(feel.angle, 0, 360, 35) },
     focus: { at: [num(focus.at?.[0], 0, 1, 0.5), num(focus.at?.[1], 0, 1, 0.5)], amount: num(focus.amount, 0, 1, 0), size: num(focus.size, 0, 1, 0.4) },
   };
 }
