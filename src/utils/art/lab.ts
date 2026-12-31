@@ -19,6 +19,7 @@ const BUILD_MS = 2600;
 const MAX_KEPT = 12;
 const MAX_UNDO = 60;
 const SIGN_KEY = 'art-lab-signature';
+const GUIDE_KEY = 'art-lab-guide-seen';
 const PREVIEW_EDGE = 1600;
 /** Marks drawn between clock checks */
 const BATCH = 12;
@@ -62,6 +63,8 @@ export function startLab(root: HTMLElement) {
   let pending = 0;
   let building = false;
   let stopRequested = false;
+  let drafting = false;
+  let stale = false;
   let cached: { key: string; marks: Marks } | null = null;
 
   const say = (text: string) => { status.textContent = text; };
@@ -100,15 +103,17 @@ export function startLab(root: HTMLElement) {
     shown: shownFor(r, from),
   });
 
-  async function show({ animate = false, keep = false } = {}) {
+  /** Draw the recipe. Returns false if something newer took over. A draft skips the thumbnail and undo step. */
+  async function show({ animate = false, keep = false, draft = false } = {}): Promise<boolean> {
     const id = ++run;
     clearTimeout(pending);
     building = false;
-    live = null;
+    // Drafts leave the selection box up while the next picture is on its way
+    if (!draft) live = null;
     const piece = plan(recipe), { w, h } = piece.art;
     const px = PREVIEW_EDGE / Math.max(w, h), width = Math.round(w * px), height = Math.round(h * px);
     const marks = await marksFor(piece, () => id === run);
-    if (!marks || id !== run) return;
+    if (!marks || id !== run) return false;
     animate &&= !calm();
     building = animate;
     stopRequested = false;
@@ -131,7 +136,7 @@ export function startLab(root: HTMLElement) {
       if (animate) painter.refresh();
       if (stopRequested) break;
       if (done < goal) await frame();
-      if (id !== run) return;
+      if (id !== run) return false;
     }
     if (stopRequested) recipe.stop = done / painter.total;
     painter.finish();
@@ -145,7 +150,8 @@ export function startLab(root: HTMLElement) {
     editor.place();
     buildBtn.textContent = 'Replay build';
     canvas.setAttribute('aria-label', `Generated art: ${describe(recipe)}, ${recipe.width} by ${recipe.height} inches`);
-    remember(keep);
+    if (!draft) remember(keep);
+    return true;
   }
 
   function remember(asNew: boolean) {
@@ -408,27 +414,48 @@ export function startLab(root: HTMLElement) {
   function tweak() {
     syncControls();
     clearTimeout(pending);
-    // Repainting is instant; redrawing shapes waits for the slider to settle
+    // Repainting is instant; redrawing shapes waits for quick changes to settle
     pending = window.setTimeout(() => void show(), cached?.key === keyOf(plan(recipe)) ? 0 : 120);
   }
 
-  function surprise() {
-    recipe = reroll(recipe, locks(), wishes(), photos[0]?.traits ?? null);
+  /** Keep drawing the newest settings while a slider moves, then record the result once it rests. */
+  async function preview() {
+    syncControls();
+    clearTimeout(pending);
+    stale = true;
+    if (drafting) return;
+    drafting = true;
+    let done = false, mine = 0;
+    while (stale) {
+      stale = false;
+      done = await show({ draft: true });
+      mine = run;
+      await frame();
+    }
+    drafting = false;
+    if (done && mine === run) pending = window.setTimeout(() => void show(), 150);
+  }
+
+  function surprise(set: Partial<Recipe> = {}) {
+    recipe = { ...reroll(recipe, locks(), wishes(), photos[0]?.traits ?? null), ...set };
     if (!locks().layout) selected = null;
     syncControls();
     say(`New piece: ${describe(recipe)}.`);
     void show({ animate: true, keep: true });
   }
 
-  $('[data-surprise]').addEventListener('click', surprise);
+  $('[data-surprise]').addEventListener('click', () => surprise());
   for (const btn of all('[data-lock]')) btn.addEventListener('click', () => {
     btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
+    syncKeep();
+  });
+  function syncKeep() {
     const named = (on: boolean) => all('[data-lock]').filter((b) => (b.getAttribute('aria-pressed') === 'true') === on).map((b) => b.textContent!.trim().toLowerCase()).join(' and ');
     const kept = named(true), rest = named(false);
     $('[data-keep-note]').textContent = !kept ? 'Keep the parts you like. Surprise me changes the rest.'
       : !rest ? 'Everything is kept, so Surprise me has nothing to change.'
       : `Keeping ${kept}. Surprise me will change ${rest}.`;
-  });
+  }
   buildBtn.addEventListener('click', () => {
     if (building) { stopRequested = true; return; }
     recipe.stop = 1;
@@ -467,7 +494,7 @@ export function startLab(root: HTMLElement) {
     recipe[input.dataset.dial as 'density'] = Number(input.value);
     // The number of copies only applies to a fresh layout
     if (input.dataset.dial === 'symmetry') recipe.pieces = null;
-    tweak();
+    void preview();
   });
   for (const chip of all('[data-pick]')) chip.addEventListener('click', () => {
     const { pick, id } = chip.dataset;
@@ -685,6 +712,64 @@ export function startLab(root: HTMLElement) {
     const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
     if (file) void addPhoto(file);
     else say('Drop an image file, such as a JPEG or PNG.');
+  });
+
+  /* ---------- Guide ---------- */
+
+  const guide = $<HTMLDialogElement>('[data-guide]'), hello = $('[data-hello]');
+  function greeted() {
+    hello.hidden = true;
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* storage is off; the hint shows again next time */ }
+  }
+  try { hello.hidden = localStorage.getItem(GUIDE_KEY) !== null; } catch { hello.hidden = false; }
+  $('[data-hello-close]').addEventListener('click', () => { greeted(); $('[data-guide-open]').focus(); });
+  $('[data-guide-open]').addEventListener('click', () => { greeted(); guide.showModal(); $('#guide-title').focus(); });
+  $('[data-guide-close]').addEventListener('click', () => guide.close());
+  // Only the backdrop reports the dialog itself as the target
+  guide.addEventListener('click', (e) => { if (e.target === guide) guide.close(); });
+
+  const setKeep = (...ids: string[]) => {
+    for (const btn of all('[data-lock]')) btn.setAttribute('aria-pressed', String(ids.includes(btn.dataset.lock!)));
+    syncKeep();
+  };
+  function anything() {
+    setKeep();
+    pool = { shapes: [], patterns: [] };
+    for (const sel of [lookSel, layoutSel, moodSel, styleSel]) sel.value = 'any';
+  }
+  const tries: Record<string, () => void> = {
+    skull() {
+      anything();
+      pool = { shapes: ['skull'], patterns: ['flow'] };
+      lookSel.value = 'lines'; layoutSel.value = 'hero';
+      surprise({ density: 0.75, scale: 0.8, chaos: 0.35, backdrop: 'contour' });
+      say('Set up for line-art skulls. Press Surprise me for more, or pick Anything goes in the guide to clear the limits.');
+    },
+    mandala() {
+      anything();
+      pool = { shapes: ['eye', 'moth', 'heart'], patterns: [] };
+      lookSel.value = 'beads'; layoutSel.value = 'kaleidoscope'; moodSel.value = 'electric';
+      surprise({ symmetry: 12 });
+      say('Set up for mandalas. Drag Symmetry to change the points, or pick Anything goes in the guide to clear the limits.');
+    },
+    collage() {
+      anything();
+      styleSel.value = 'fade';
+      adding = 0;
+      photoInput.click();
+    },
+    recolor() {
+      setKeep('layout', 'shapes');
+      moodSel.value = 'any';
+      surprise();
+      say('Same art, new colors. Composition and Shapes are kept, so Surprise me keeps changing just the color.');
+    },
+    open() { anything(); surprise(); },
+  };
+  for (const btn of all('[data-try]')) btn.addEventListener('click', () => {
+    guide.close();
+    scrollTo({ top: 0, behavior: 'instant' });
+    tries[btn.dataset.try!]();
   });
 
   /* ---------- Saving ---------- */

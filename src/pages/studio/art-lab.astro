@@ -1,4 +1,5 @@
 ---
+import ArtGuide from '../../components/art/ArtGuide.astro';
 import Base from '../../layouts/Base.astro';
 import { blends, borders, fades, fronts, styles, tones, uses } from '../../utils/art/layers';
 import { moods } from '../../utils/art/moods';
@@ -34,7 +35,11 @@ const finish = [
   <div class="art" data-art-lab>
     <header class="intro">
       <p class="eyebrow">Studio lab</p>
-      <h1 class="heading">Art lab</h1>
+      <div class="title">
+        <h1 class="heading">Art lab</h1>
+        <button type="button" class="btn quiet" data-guide-open>How to use</button>
+        <p class="note hello" data-hello hidden>New here? The guide has ideas to try. <button type="button" class="link" data-hello-close>Dismiss</button></p>
+      </div>
     </header>
 
     <div class="bench">
@@ -282,6 +287,7 @@ const finish = [
         </div>
       </section>
     </div>
+    <ArtGuide />
   </div>
 </Base>
 
@@ -301,7 +307,8 @@ const finish = [
     font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.4;
     letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim);
   }
-  .heading { font-size: clamp(28px, 4vw, 40px); margin: 4px 0 24px; }
+  .heading { font-size: clamp(28px, 4vw, 40px); margin: 0; }
+  .title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 24px; }
   .bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
   [hidden] { display: none !important; }
 
@@ -394,6 +401,7 @@ const finish = [
   @media (min-width: 900px) {
     .bench { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }
     .stage-col { position: sticky; top: 84px; align-self: start; }
-    .panel > .group:first-child { position: sticky; top: 66px; z-index: 1; margin-top: -18px; padding-top: 18px; background: var(--bg); }
+    /* Open sections are too tall to pin */
+    .panel > .group:first-child:not(:has(details[open])) { position: sticky; top: 66px; z-index: 1; margin-top: -18px; padding-top: 18px; background: var(--bg); }
   }
 </style>

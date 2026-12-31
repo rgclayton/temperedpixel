@@ -1,0 +1,97 @@
+---
+// "How to use" panel for the art lab. The Try it buttons are wired up in utils/art/lab.ts.
+const tries = [
+  { id: 'skull', name: 'Wall-worthy skull', text: 'One big skull that appears out of flowing lines.' },
+  { id: 'mandala', name: 'Psychedelic mandala', text: 'Eyes, moths and hearts in a 12-way kaleidoscope, in electric colors.' },
+  { id: 'collage', name: 'Photo collage', text: 'Your photo fades into color, with the line work over it.', action: 'Choose a photo' },
+  { id: 'recolor', name: 'Same art, new colors', text: 'Keeps the piece you have and rerolls only the color.' },
+  { id: 'open', name: 'Anything goes', text: 'Clears every limit and Keep button, then surprises you.' },
+];
+const keys = [
+  ['Arrow keys', 'Move the selected shape'], ['+ and −', 'Resize it'], ['[ and ]', 'Turn it'],
+  ['Delete', 'Remove it'], ['Cmd or Ctrl + Z', 'Undo'],
+];
+---
+
+<dialog class="guide" data-guide aria-labelledby="guide-title">
+  <div class="bar">
+    <h2 id="guide-title" tabindex="-1">How to use the art lab</h2>
+    <button type="button" class="close" data-guide-close aria-label="Close guide">✕</button>
+  </div>
+  <div class="body">
+    <h3>Start here</h3>
+    <ol>
+      <li>Press <strong>Surprise me</strong> until something catches your eye.</li>
+      <li>Under <strong>Keep</strong>, pick the parts you like, then press Surprise me again. Only the rest changes.</li>
+      <li>Fine-tune it with the sliders and colors. The art changes as you drag.</li>
+      <li>Press <strong>Save print file</strong>, and <strong>Save recipe</strong> if you may want to come back to it.</li>
+    </ol>
+
+    <h3>Try one of these</h3>
+    <p>Each one replaces the piece on screen. Undo brings it back.</p>
+    <ul class="tries" role="list">
+      {tries.map((t) => (
+        <li>
+          <div><strong id={`try-${t.id}`}>{t.name}</strong><p>{t.text}</p></div>
+          <button type="button" data-try={t.id} aria-describedby={`try-${t.id}`}>{t.action ?? 'Try it'}</button>
+        </li>
+      ))}
+    </ul>
+
+    <h3>Make it yours</h3>
+    <ul>
+      <li><strong>Shapes:</strong> click one on the canvas to change, recolor, copy or delete just that one. Drag to move it, pull the corner to resize it, or use the top dot to turn it. On a phone, tap it first.</li>
+      <li><strong>Photos:</strong> add up to two. They can sit under the lines, fill the shapes or fade into color, and the art can take its colors from them.</li>
+      <li><strong>Fade brush:</strong> paint away parts of the lines or a photo so other layers show through.</li>
+      <li><strong>Finishing touches:</strong> add a border, title, date or your signature.</li>
+    </ul>
+
+    <h3>Tips for something great</h3>
+    <ul>
+      <li>One big shape reads best from across a room. Groups reward a closer look.</li>
+      <li>Found colors you love? Keep Color and try them on ten different pieces.</li>
+      <li>Photos with one clear subject and a plain background work best behind lines.</li>
+      <li>Press Replay build, then Stop here partway. Unfinished pieces can look the best.</li>
+    </ul>
+
+    <h3>Saving and printing</h3>
+    <ul>
+      <li><strong>Print file:</strong> a full-size PNG at 300 DPI. Pick the print size before you save.</li>
+      <li><strong>Recipe:</strong> a small file that recreates the exact piece so you can keep editing. It doesn't include your photos, so keep those too.</li>
+      <li>Recent pieces disappear when you reload or leave the page. Save anything you love.</li>
+      <li>Lines stay sharp at any size. Photos can look soft in big prints, and the lab tells you when that's likely.</li>
+    </ul>
+
+    <h3>Keyboard shortcuts</h3>
+    <p>Click the canvas first.</p>
+    <dl>{keys.map(([key, does]) => <div><dt>{key}</dt><dd>{does}</dd></div>)}</dl>
+  </div>
+</dialog>
+
+<style>
+  :global(html:has(.guide[open])) { overflow: hidden; }
+  .guide {
+    width: min(640px, calc(100vw - 24px)); max-height: min(820px, calc(100dvh - 24px)); margin: auto; padding: 0;
+    color: var(--text); background: var(--bg-card); border: 1px solid var(--glass-border); border-radius: 12px; overflow: hidden;
+  }
+  .guide[open] { display: flex; flex-direction: column; }
+  .guide::backdrop { background: rgba(0, 0, 0, 0.7); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 24px; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 20px; }
+  h2:focus { outline: none; }
+  .body { padding: 4px 24px 28px; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.55; color: var(--text-muted); }
+  h3 { margin: 24px 0 8px; font-size: 16px; color: var(--text); }
+  strong { font-weight: 600; color: var(--text); }
+  ol, ul { display: grid; gap: 8px; padding-left: 20px; }
+  .tries { gap: 0; margin-top: 8px; padding: 0; list-style: none; }
+  .tries li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+  button {
+    flex: none; min-height: 40px; padding: 0 14px; font-family: var(--font-body); font-size: 14px; color: var(--text);
+    background: none; border: 1px solid var(--accent-text); border-radius: 6px; cursor: pointer;
+  }
+  button:hover { background: var(--accent-glow); }
+  .close { width: 40px; padding: 0; border-color: transparent; }
+  dl { display: grid; gap: 6px; margin-top: 8px; }
+  dl div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
+  dt { font-family: var(--font-mono); font-size: 13px; color: var(--text); }
+</style>
