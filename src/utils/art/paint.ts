@@ -433,15 +433,23 @@ export function createPainter(out: Ctx, { look, art, colors, mix: set, stacked, 
     out.save();
     out.setTransform(1, 0, 0, 1, 0, 0);
     if (slip) {
-      // One more pass in flat ink. A shadow tints it without another full-size canvas.
-      const off = out.canvas.width * 2;
+      // One more pass in flat ink, in strips so a big print doesn't need another full-size canvas
+      const { width, height } = out.canvas, tall = 1024, [strip, s] = sheet(width, Math.min(tall, height));
       out.globalCompositeOperation = darkGround ? 'screen' : 'multiply';
       out.globalAlpha = lines.strength * 0.8;
-      out.shadowColor = second;
-      out.shadowOffsetX = off + slip * px;
-      out.shadowOffsetY = slip * px * 0.7;
-      out.drawImage(source, -off, 0);
-      out.shadowColor = 'transparent';
+      for (let y = 0; y < height; y += tall) {
+        s.globalCompositeOperation = 'copy';
+        s.drawImage(source, slip * px, slip * px * 0.7 - y);
+        s.globalCompositeOperation = 'source-in';
+        s.fillStyle = second;
+        if (strong) {
+          const size = reach * 1.8, g = s.createRadialGradient(fx * px, fy * px - y, 0, fx * px, fy * px - y, size * px);
+          for (let k = 0; k <= 8; k++) g.addColorStop(k / 8, alpha(second, 1 - quiet(fx + (k / 8) * size, fy) * 0.9));
+          s.fillStyle = g;
+        }
+        s.fillRect(0, 0, width, tall);
+        out.drawImage(strip, 0, y);
+      }
     }
     out.globalAlpha = lines.strength;
     out.globalCompositeOperation = lines.blend === 'normal' ? 'source-over' : lines.blend;
