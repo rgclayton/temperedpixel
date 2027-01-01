@@ -37,6 +37,8 @@ const MAX_AREA = 24 * 36;
 export const MAX_PIECES = 40;
 /** Most copies of shapes in an opened recipe, all together. More than the page can make itself. */
 const MAX_COPIES = 1200;
+/** Most drawing those copies can add up to, in squares as wide as the page */
+const MAX_COPY_WORK = 150;
 
 export interface PhotoRef { name: string; spots: [number, number][] }
 
@@ -225,7 +227,8 @@ function readRecipe(raw: any): Recipe | null {
 
   const num = (v: unknown, lo: number, hi: number, fallback: number) =>
     typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
-  const text8 = (v: unknown) => String(v ?? '').slice(0, 40);
+  // Seeds end up in file names
+  const text8 = (v: unknown) => String(v ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 40);
   // Always in our own order: the order feeds the random picks
   const chosen = <T extends string>(all: T[], v: unknown): T[] => (Array.isArray(v) ? all.filter((id) => v.includes(id)) : []);
   const own = (Array.isArray(raw.own) ? raw.own.slice(0, MAX_OWN + MAX_PIECES) : []).flatMap((v: any): ShapeId[] => { const id = addOwn(v); return id ? [id] : []; });
@@ -235,15 +238,18 @@ function readRecipe(raw: any): Recipe | null {
   const photoRef = (v: any): PhotoRef | null => v ? {
     name: String(v.name ?? 'photo').slice(0, 200), spots: Array.isArray(v.spots) ? v.spots.slice(0, 12).filter(Array.isArray).map(pair) : [],
   } : null;
-  let copies = MAX_COPIES;
-  const spots = (v: unknown): Piece['spots'] => {
-    const list = (Array.isArray(v) ? v : []).slice(0, Math.max(1, Math.min(200, copies)));
+  let copies = MAX_COPIES, work = MAX_COPY_WORK;
+  const melt = num(raw.melt, 0, 1, 0);
+  const spots = (v: unknown, size: number): Piece['spots'] => {
+    const each = size * size + (melt ? 0.1 + size * 0.6 : 0.02);
+    const list = (Array.isArray(v) ? v : []).slice(0, Math.max(1, Math.min(200, copies, Math.floor(work / each))));
     copies -= list.length;
+    work -= list.length * each;
     return list.length ? list.map((s: any) => [num(s?.[0], -9, 9, 0), num(s?.[1], -9, 9, 0), num(s?.[2], -99, 99, 0)]) : [[0, 0, 0]];
   };
   const pieces = Array.isArray(raw.pieces) && raw.pieces.length ? raw.pieces.slice(0, MAX_PIECES).map((v: any): Piece => ({
     id: Math.round(num(v?.id, 0, 999, 0)), at: [num(v?.at?.[0], -1, 2, 0.5), num(v?.at?.[1], -1, 2, 0.5)], size: num(v?.size, 0.01, 2, 0.2),
-    spots: spots(v?.spots),
+    spots: spots(v?.spots, num(v?.size, 0.01, 2, 0.2)),
     ...(allShapes.includes(v?.shape) ? { shape: v.shape } : {}), ...(patternIds.includes(v?.pattern) ? { pattern: v.pattern } : {}), ...(v?.tiny === 'mix' || allShapes.includes(v?.tiny) ? { tiny: v.tiny } : {}), ...(typeof v?.tinySize === 'number' ? { tinySize: num(v.tinySize, 0, 1, 0.5) } : {}), ...(typeof v?.near === 'number' ? { near: num(v.near, 0, 1, 0.5) } : {}), ...(hex(v?.color) ? { color: v.color } : {}),
   })) : null;
   const g = raw.ground ?? {};
@@ -256,7 +262,7 @@ function readRecipe(raw: any): Recipe | null {
     seeds: { layout: text8(raw.seeds?.layout), color: text8(raw.seeds?.color), shapes: text8(raw.seeds?.shapes) },
     palette: { bg: [bg[0], bg[1]], inks: [...inks] }, source: Object.hasOwn(sources, raw.source) ? raw.source : 'palette',
     ownBackground: raw.ownBackground === true, shapes: chosen(allShapes, raw.shapes), patterns: chosen(patternIds, raw.patterns), tinyToo: raw.tinyToo === true,
-    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5), depth: num(raw.depth, 0, 1, 0), melt: num(raw.melt, 0, 1, 0),
+    density: num(raw.density, 0, 1, 0.5), scale: num(raw.scale, 0, 1, 0.5), chaos: num(raw.chaos, 0, 1, 0.5), depth: num(raw.depth, 0, 1, 0), melt,
     symmetry: Math.round(num(raw.symmetry, 3, 12, 8)), gradient: num(raw.gradient, 0, 1, 0.7),
     texture: num(raw.texture, 0, 1, 0.3), photoAmount: num(raw.photoAmount, 0, 1, 0.6), stop: num(raw.stop, 0, 1, 1),
     photo: photoRef(raw.photo), photo2: photoRef(raw.photo2), anchor: pair(raw.anchor), pieces, ...parseMix(raw),

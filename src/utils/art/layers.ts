@@ -55,6 +55,23 @@ export interface Focus { /** Share of the page */ at: [number, number]; /** 0 is
 export interface Mix { layers: [PhotoLook, PhotoLook]; lines: LineLook; strokes: Stroke[]; warps: Warp[]; finish: Finish; feel: Feel; focus: Focus }
 
 export const MAX_STROKES = 200, MAX_POINTS = 600, MAX_WARPS = 60;
+/** Most brushing, or warping, one piece can hold. Roughly how many times the brush covers the page: a few seconds of drawing. */
+export const MAX_WORK = 800;
+/** How much work some strokes are. Ignores the page's shape, so resizing a piece can't push it over. */
+export const workOf = (strokes: (Stroke | Warp)[]): number => strokes.reduce((sum, s) => {
+  const { size, pts } = s, warp = 'kind' in s;
+  if (warp && s.kind === 'drip') return sum + 1;
+  let steps = pts.length / 2;
+  // Brushing and stretching fill in the gaps between points
+  if (!warp || s.kind === 'push') for (let i = 2; i < pts.length; i += 2) steps += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]) / (size * (warp ? 0.125 : 0.15));
+  return sum + steps * (Math.min(size * size, 2) + 0.002);
+}, 0);
+/** The first strokes that fit in the limit */
+function affordable<T extends Stroke | Warp>(strokes: T[]): T[] {
+  let left = MAX_WORK;
+  const end = strokes.findIndex((s) => (left -= workOf([s])) < 0);
+  return end < 0 ? strokes : strokes.slice(0, end);
+}
 const plainPhoto: PhotoLook = { use: 'page', x: 0, y: 0, zoom: 1, strength: 1, blend: 'normal', tone: 'original', fade: 'none', fadeAmount: 0.5 };
 const plainLines: LineLook = { strength: 1, blend: 'normal', front: 'none', frontAmount: 0.4 };
 
@@ -114,14 +131,14 @@ export function parseMix(raw: any): Mix {
   return {
     layers,
     lines: { strength: num(l.strength, 0, 1, 1), blend: one(blends, l.blend, 'normal'), front: one(fronts, l.front, 'none'), frontAmount: num(l.frontAmount, 0, 1, 0.4) },
-    strokes: list(raw?.strokes).slice(0, MAX_STROKES)
+    strokes: affordable(list(raw?.strokes).slice(0, MAX_STROKES)
       .filter((s) => ['photo', 'photo2', 'lines'].includes(s?.on))
       .map((s): Stroke => ({ on: s.on, back: s.back === true, size: num(s.size, 0.001, 3, 0.1), pts: points(s.pts, -5, 5) }))
-      .filter((s) => s.pts.length),
-    warps: list(raw?.warps).slice(0, MAX_WARPS)
+      .filter((s) => s.pts.length)),
+    warps: affordable(list(raw?.warps).slice(0, MAX_WARPS)
       .filter((s) => typeof s?.kind === 'string' && Object.hasOwn(warpKinds, s.kind))
       .map((s): Warp => ({ kind: s.kind, size: num(s.size, 0.03, 1, 0.3), pts: points(s.pts, -1, 2) }))
-      .filter((s) => s.pts.length),
+      .filter((s) => s.pts.length)),
     finish: {
       border: one(borders, f.border, 'none'), borderSize: num(f.borderSize, 0, 1, 0.4), outside: one(outsides, f.outside, 'art'), title: text(f.title), date: text(f.date),
       sign: list(f.sign).slice(0, 60).map((s) => points(s, 0, 1)).filter((s) => s.length),

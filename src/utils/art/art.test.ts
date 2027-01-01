@@ -13,6 +13,7 @@ import { anything, firstRecipe, fitSize, layouts, paletteFor, parseRecipe, recip
 import { rng } from './rng';
 import { addOwn, shapeIds } from './silhouettes';
 import { variations } from './vary';
+import { MAX_WORK, workOf, type Stroke, type Warp } from './layers';
 import { bender, landing, sourceOf } from './warp';
 
 const open = { layout: false, color: false, shapes: false, ground: false };
@@ -113,6 +114,38 @@ describe('parseRecipe', () => {
 it('fitSize keeps the shape when a print is too big', () => {
   const { width, height } = fitSize(36, 30);
   expect(width / height).toBeCloseTo(1.2, 2);
+});
+
+describe('recipes made to freeze the page', () => {
+  const zigzag = Array.from({ length: 600 }, (_, i) => (i % 4 < 2 ? -5 : 5));
+  const open = (extra: object) => parseRecipe(JSON.stringify({ ...make('hero'), ...extra }))!;
+
+  it('cuts off brushing and warping that would take too long', () => {
+    for (const size of [0.001, 0.03, 0.5, 3]) {
+      const { strokes, warps } = open({ strokes: Array(200).fill({ on: 'lines', size, pts: zigzag }), warps: Array(60).fill({ kind: 'push', size, pts: zigzag }) });
+      expect(workOf(strokes)).toBeLessThanOrEqual(MAX_WORK);
+      expect(workOf(warps)).toBeLessThanOrEqual(MAX_WORK);
+    }
+  });
+
+  it('keeps a lot of brushing and warping done by hand', () => {
+    const pts = Array.from({ length: 200 }, (_, i) => 0.5 + 0.3 * Math.sin((i >> 1) * 0.15 + (i % 2) * 1.57));
+    const strokes: Stroke[] = Array(40).fill({ on: 'lines', back: false, size: 0.2, pts }), warps: Warp[] = Array(20).fill({ kind: 'push', size: 0.35, pts });
+    expect(open({ strokes, warps })).toMatchObject({ strokes, warps });
+  });
+
+  it('limits big melting copies, but keeps every shape and a full kaleidoscope', () => {
+    const ring = (n: number, size: number) => ({ id: 0, at: [0.5, 0.5], size, spots: Array(n).fill([0, 0, 0]) });
+    const count = (pieces: object[]) => open({ melt: 1, pieces }).pieces!.map((p) => p.spots.length);
+    const huge = count(Array(6).fill(ring(200, 2)));
+    expect(huge).toHaveLength(6);
+    expect(huge.reduce((a, b) => a + b)).toBeLessThan(40);
+    expect(count([...Array(4).fill(ring(12, 1.4)), ring(1, 1.4)])).toEqual([12, 12, 12, 12, 1]);
+  });
+
+  it('keeps anything but letters and numbers out of seeds', () => {
+    expect(open({ seeds: { layout: '../"<a1B2', color: 'x', shapes: 'y' } }).seeds.layout).toBe('a1B2');
+  });
 });
 
 describe('photo mood', () => {

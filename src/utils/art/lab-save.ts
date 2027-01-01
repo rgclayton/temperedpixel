@@ -1,10 +1,10 @@
-import { BATCH, frame, photosFor, type Lab } from './lab-state';
+import { BATCH, frame, list, photosFor, type Lab } from './lab-state';
 import type { Marks } from './marks';
 import { createPainter } from './paint';
 import { plan, type Plan } from './plan';
 import { withDpi } from './png';
 import { DPI, ownIn, parseRecipe, recipeText, type Recipe } from './recipe';
-import type { ShapeId } from './silhouettes';
+import { MAX_OWN, shapeIds, type ShapeId } from './silhouettes';
 
 /** Biggest recipe file to read, in bytes. A full set of uploaded shapes is under half of this. */
 const MAX_FILE = 8e6;
@@ -62,7 +62,8 @@ export function startSaving(lab: Lab, marksFor: (p: Plan, live: () => boolean) =
 
   $('[data-recipe-save]').addEventListener('click', () => {
     download(new Blob([recipeText(lab.recipe)], { type: 'application/json' }), `${fileName(lab.recipe)}.json`);
-    say(lab.recipe.photo ? 'Recipe saved. Keep your photos too: the recipe only stores their names.' : 'Recipe saved.');
+    const { photo, photo2, finish } = lab.recipe, holds = [finish.title && 'title', finish.date && 'date', finish.sign.length && 'signature'].filter(Boolean) as string[];
+    say(['Recipe saved.', holds.length && `It includes your ${list(holds)}, so keep that in mind if you share it.`, (photo || photo2) && 'Keep your photos too: the recipe only stores their names.'].filter(Boolean).join(' '));
   });
   const recipeInput = $<HTMLInputElement>('[data-recipe]');
   $('[data-recipe-open]').addEventListener('click', () => recipeInput.click());
@@ -75,8 +76,9 @@ export function startSaving(lab: Lab, marksFor: (p: Plan, live: () => boolean) =
     if (turn !== turns.recipe) return;
     if (!opened) { say(`${file.name} isn't an art recipe.`); return; }
     lab.recipe = opened;
-    setMine([...lab.mine, ...ownIn(opened)]);
-    lab.pool = { shapes: [...opened.shapes], patterns: [...opened.patterns] };
+    setMine([...new Set([...lab.mine, ...ownIn(opened)])].slice(0, Math.max(MAX_OWN, lab.mine.length)));
+    // Shapes past the limit stay in the piece, but not in the list
+    lab.pool = { shapes: opened.shapes.filter((id) => shapeIds.includes(id) || lab.mine.includes(id)), patterns: [...opened.patterns] };
     lab.photos = [lab.photos[0]?.name === lab.recipe.photo?.name ? lab.photos[0] : null, lab.photos[1]?.name === lab.recipe.photo2?.name ? lab.photos[1] : null];
     lab.layer = 0;
     lab.selected = null;

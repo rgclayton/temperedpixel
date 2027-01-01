@@ -1,5 +1,5 @@
 import { photoRect, type Shown } from './compose';
-import { MAX_POINTS, MAX_STROKES, MAX_WARPS, type Stroke, type Warp } from './layers';
+import { MAX_POINTS, MAX_STROKES, MAX_WARPS, MAX_WORK, workOf, type Stroke, type Warp } from './layers';
 import type { Move, Painter } from './paint';
 import { growth, plan, toPieces, type Plan } from './plan';
 import type { Piece, Recipe } from './recipe';
@@ -205,7 +205,8 @@ export function startEditor(overlay: HTMLElement, host: Host, signal: AbortSigna
 
   function brush(e: PointerEvent, now: Live) {
     const { art } = now.plan, start = host.recipe(), { on, back, size } = host.brush(), short = Math.min(art.w, art.h);
-    if (start.strokes.length >= MAX_STROKES) { host.say('That is the most brush strokes one piece can hold. Undo or clear some first.'); return; }
+    const left = MAX_WORK - workOf(start.strokes);
+    if (start.strokes.length >= MAX_STROKES || left < 1) { host.say('That is the most brush strokes one piece can hold. Undo or clear some first.'); return; }
     const photo = on === 'lines' ? null : host.shown(start).find((s) => s.look === start.layers[on === 'photo' ? 0 : 1]);
     if (on !== 'lines' && !photo) { host.say("That photo isn't showing on the page, so there's nothing to fade."); return; }
     // Photo strokes stick to the photo, so they follow it when it moves
@@ -219,6 +220,7 @@ export function startEditor(overlay: HTMLElement, host: Host, signal: AbortSigna
     track(e, (x, y) => {
       if (Math.hypot((x - lx) * art.w, (y - ly) * art.h) < size * short * 0.12 || stroke.pts.length >= MAX_POINTS) return;
       stroke.pts.push(...point(x, y));
+      if (workOf([stroke]) > left) { stroke.pts.length -= 2; return; }
       lx = x; ly = y;
       draw();
     }, (keep) => { if (keep) host.commit(next); });
@@ -226,14 +228,18 @@ export function startEditor(overlay: HTMLElement, host: Host, signal: AbortSigna
 
   function warp(e: PointerEvent, now: Live) {
     const { art } = now.plan, start = host.recipe(), { kind, size } = host.warp(), short = Math.min(art.w, art.h);
-    if (start.warps.length >= MAX_WARPS) { host.say('That is the most warping one piece can hold. Undo or clear some first.'); return; }
+    const left = MAX_WORK - workOf(start.warps);
+    if (start.warps.length >= MAX_WARPS || left < 1) { host.say('That is the most warping one piece can hold. Undo or clear some first.'); return; }
     const round = (v: number) => Math.round(clamp(v, -1, 2) * 1e4) / 1e4;
     let [lx, ly] = spot(e);
     const stroke: Warp = { kind, size, pts: [round(lx), round(ly)] }, next: Recipe = { ...start, warps: [...start.warps, stroke] };
     const add = () => {
       if (kind === 'drip') stroke.pts.splice(2, 2, round(lx), round(ly));
-      else if (stroke.pts.length < MAX_POINTS) stroke.pts.push(round(lx), round(ly));
-      else { clearInterval(hold); return; }
+      else {
+        const full = stroke.pts.length >= MAX_POINTS;
+        if (!full) stroke.pts.push(round(lx), round(ly));
+        if (full || workOf([stroke]) > left) { if (!full) stroke.pts.length -= 2; clearInterval(hold); return; }
+      }
       soon(() => now.painter.rewarp(next.warps));
     };
     // Holding still keeps going, except for the ones that follow the pointer
